@@ -249,7 +249,7 @@ class Camera {
 
     float2 jitter = {0.0f, 0.0f};
     JitterSequence jitter_sequence = JitterSequence::None;
-    uint32_t jitter_phases = 16;
+    uint32_t jitter_phases = 128;
 
     void recompute_ray_basis();
 };
