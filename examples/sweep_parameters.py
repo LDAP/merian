@@ -60,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
 
     reference = scene.rgb(merian.io.load_image(args.reference))
     args.out.mkdir(parents=True, exist_ok=True)
-    context = scene.context()
+    context = scene.context(base)
     rows = []
     squared = args.metric != "relmse"
     for values in itertools.product(*(choices for _, choices in sweeps)):

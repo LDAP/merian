@@ -69,7 +69,7 @@ def accumulate(
         print(f"resuming at {done} samples")
 
     description = scene.headless(config.description(), scene.ACCUMULATED)
-    with mg.Graph(context or scene.context(), description) as graph:
+    with mg.Graph(context or scene.context(config), description) as graph:
         start = time.monotonic()
         rendered = 0
         while done < samples:

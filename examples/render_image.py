@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args, config = scene.parse(parser, argv)
     with mg.Graph(
-        scene.context(), scene.headless(config.description(), args.capture)
+        scene.context(config), scene.headless(config.description(), args.capture)
     ) as graph:
         merian.io.save_image(args.output, scene.render(graph, args.samples))
     print(f"wrote {args.output}")

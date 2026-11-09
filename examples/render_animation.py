@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     description.add_connection(node, _VIDEO, output, "src")
 
     frames = round(args.duration * args.fps)
-    with mg.Graph(scene.context(), description) as graph:
+    with mg.Graph(scene.context(config), description) as graph:
         # The clear of the first frame needs the listeners of a connected graph
         graph.connect()
         if _VIDEO in graph.inactive_nodes:

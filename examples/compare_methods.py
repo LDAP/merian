@@ -324,7 +324,7 @@ class _Comparison:
         self.scene_path = args.scene
         self.out = args.out
         self.out.mkdir(parents=True, exist_ok=True)
-        self.context = functools.cache(scene.context)
+        self.context = functools.cache(lambda: scene.context(reference))
         self.reference_samples = args.reference_samples or args.samples * 8
         self.reference_path = self.render_reference(reference)
         self.reference_image = _load_image(self.reference_path)

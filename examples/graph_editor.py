@@ -935,6 +935,9 @@ class _GraphWorker(QtCore.QObject):
             else:
                 self.graph.nodes[view_sink.identifier].set_properties(properties)
 
+    def add_search_path(self, path: Path) -> None:
+        self.context.add_search_path(path)
+
     def load(self, description: mg.Description) -> None:
         self.view_sinks = {}
         self.view_windows = {}
@@ -3223,6 +3226,7 @@ class _Window(QtWidgets.QMainWindow):
             self.show_message(str(error))
             return
         self.set_path(Path(path))
+        self.worker.post(self.worker.add_search_path, Path(path).parent)
         for view in list(self.shown):
             self.clear_view(view)
         self.window_previewed = False
@@ -3280,7 +3284,7 @@ def main(argv: list[str] | None = None) -> int:
     preferences = PreferencesView(QtCore.QSettings(*_SETTINGS))
     with merian.LogSink() as log_sink:
         worker = _GraphWorker(
-            lambda: scene.context((mg.HOST_WINDOWS_EXTENSION,)), description
+            lambda: scene.context(config, (mg.HOST_WINDOWS_EXTENSION,)), description
         )
         worker.shader_options = preferences.shader_options()
         window = _Window(worker, path, new_positions, log_sink, preferences)

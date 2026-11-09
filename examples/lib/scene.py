@@ -88,9 +88,13 @@ def displayed(description: mg.Description) -> str:
     raise SystemExit("the graph shows no output in a window")
 
 
-def context(extensions: tuple[str, ...] = ()) -> merian.Context:
+def context(
+    config: mg.config.Config | None = None, extensions: tuple[str, ...] = ()
+) -> merian.Context:
+    """Files in the graph are searched next to its config and in the default dirs."""
     return merian.Context(
-        extensions=[*mg.EXTENSIONS, *extensions], search_paths=mg.default_search_dirs()
+        extensions=[*mg.EXTENSIONS, *extensions],
+        search_paths=config.search_dirs if config else mg.default_search_dirs(),
     )
 
 

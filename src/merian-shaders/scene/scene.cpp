@@ -802,8 +802,10 @@ void Scene::process_pending_env_load(const CommandBufferHandle& cmd) {
         return;
     }
 
-    const auto load_texture = [&](const std::filesystem::path& path,
+    const auto load_texture = [&](const std::filesystem::path& file,
                                   const std::string& name) -> TextureHandle {
+        const std::filesystem::path path =
+            context->get_file_loader()->find_file(file).value_or(file);
         ImageInfo info;
         if (image_format_is_float(image_format_from_extension(path))) {
             const BlobHandle blob = image_load_f32(path, info);

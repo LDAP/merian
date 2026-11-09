@@ -102,6 +102,12 @@ NB_MODULE(_core, m) {
              "search_paths"_a = std::vector<std::filesystem::path>{}, "device"_a = "",
              "search_paths: for shaders and other files, device: only consider the device with "
              "this name.")
+        .def(
+            "add_search_path",
+            [](const merian::Context& context, const std::filesystem::path& path) {
+                context.get_file_loader()->add_search_path(path);
+            },
+            "path"_a, "Searches files in the graph in path too.")
         .def_prop_ro(
             "device_name",
             [](const merian::Context& context) -> std::string {

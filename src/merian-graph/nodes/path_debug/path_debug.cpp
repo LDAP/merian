@@ -1867,9 +1867,12 @@ void PathDebugNode::ensure_reference(const ResourceAllocatorHandle& allocator,
         return;
     }
     reference_dirty = false;
-    const TextureHandle loaded = reference_path.empty()
-                                     ? nullptr
-                                     : image_load_texture(allocator, submission, reference_path);
+    const FileLoaderHandle& file_loader = allocator->get_context()->get_file_loader();
+    const TextureHandle loaded =
+        reference_path.empty()
+            ? nullptr
+            : image_load_texture(allocator, submission,
+                                 file_loader->find_file(reference_path).value_or(reference_path));
     reference_loaded = loaded != nullptr;
     if (loaded) {
         reference_texture = loaded;

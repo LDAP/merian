@@ -304,10 +304,13 @@ void ErrorPlot::load_reference(const NodeIO& io, Submission& submission) {
     reference_owned = false;
     reference_is_snapshot = false;
 
-    reference_texture = reference_path.empty()
-                            ? nullptr
-                            : image_load_texture(io.get_allocator(), submission, reference_path,
-                                                 vk::ImageUsageFlagBits::eTransferSrc);
+    const FileLoaderHandle& file_loader = io.get_allocator()->get_context()->get_file_loader();
+    reference_texture =
+        reference_path.empty()
+            ? nullptr
+            : image_load_texture(io.get_allocator(), submission,
+                                 file_loader->find_file(reference_path).value_or(reference_path),
+                                 vk::ImageUsageFlagBits::eTransferSrc);
     if (!reference_texture) {
         return;
     }

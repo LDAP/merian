@@ -76,8 +76,10 @@ void SceneFileNode::reload() {
     // Load synchronously so the stored camera is restored onto a populated scene.
     if (scene && !file_path.empty()) {
         context->get_queue(vk::QueueFlagBits::eGraphics)
-            ->submit_wait(
-                [&](const CommandBufferHandle& cmd) { load_file(*scene, cmd, file_path); });
+            ->submit_wait([&](const CommandBufferHandle& cmd) {
+                load_file(*scene, cmd,
+                          context->get_file_loader()->find_file(file_path).value_or(file_path));
+            });
     }
 }
 

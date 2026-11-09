@@ -99,11 +99,13 @@ def main(argv: list[str] | None = None) -> int:
                 formatter_class=base.formatter_class,
             ).parse_args(argv)
             description, store_path = _default_description(), "merian-graph.json"
+            search_dirs = mg.default_search_dirs()
         else:
             config = mg.config.Config(options.config)
             mg.config.apply_args(config, argv, base)
             description = config.description()
             store_path = f"{config.path.stem}.stored.json"
+            search_dirs = config.search_dirs
     except mg.ConfigError as e:
         print(f"{base.prog}: {e}", file=sys.stderr)
         return 2
@@ -116,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     context = merian.Context(
         extensions=[*mg.EXTENSIONS, merian.DEVICE_FAULT_EXTENSION],
         validation=validation,
-        search_paths=mg.default_search_dirs(),
+        search_paths=search_dirs,
     )
     with mg.Graph(context, description, strict=False) as graph:
         graph.set_store_path(store_path)
