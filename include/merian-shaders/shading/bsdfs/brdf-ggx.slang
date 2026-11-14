@@ -376,19 +376,18 @@ struct GGXBRDF : BSDF {
         return ggx_VNDF_pdf_wo(wi, h, alpha_xy);
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
         if (is_delta() || min(wi.z, wo.z) < BSDF_MIN_COS_THETA) {
-            pdf = 0.0f;
-            return float3(0.0f);
+            return ShadingFunctionEval(float3(0.0f), 0.0f);
         }
 
         const float3 h = normalize(wo + wi);
-        pdf = ggx_VNDF_pdf_wo(wi, h, alpha_xy);
+        const float pdf = ggx_VNDF_pdf_wo(wi, h, alpha_xy);
         const float G2_over_widotn = smith_g2_over_widotn(wo, wi, alpha_xy);
         const float D = ggx_NDF(h, alpha_xy);
 
         // wo.z cancels
-        return float3((D * G2_over_widotn) / 4.0f);
+        return ShadingFunctionEval(float3((D * G2_over_widotn) / 4.0f), pdf, specular_alpha);
     }
 
     override Optional<ShadingFunctionSample> sample_eval(const float3 wi,
@@ -411,7 +410,8 @@ struct GGXBRDF : BSDF {
         const float pdf = ggx_VNDF_pdf_wo(wi, h, alpha_xy);
         const float weight =
             smith_g2_over_widotn(wo, wi, alpha_xy) / smith_g1_over_widotn(wi, alpha_xy);
-        return ShadingFunctionSample(wo, pdf, float3(weight), BSDFLobe::GlossyReflection);
+        return ShadingFunctionSample(wo, pdf, float3(weight), BSDFLobe::GlossyReflection,
+                                     specular_alpha);
     }
 
     Albedo get_albedo(const float3 wi) {
@@ -487,10 +487,9 @@ struct GGXBTDF : BSDF {
         return ggx_VNDF_H_pdf(wi, h, pow2(alpha)) * abs(wodoth) / pow2(denom);
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
         if (is_delta() || wi.z < BSDF_MIN_COS_THETA || wo.z > -BSDF_MIN_COS_THETA) {
-            pdf = 0.0f;
-            return float3(0.0f);
+            return ShadingFunctionEval(float3(0.0f), 0.0f);
         }
 
         float3 h = normalize(wo + (wi * eta));
@@ -502,10 +501,10 @@ struct GGXBTDF : BSDF {
         const float D = ggx_NDF(h, alpha_squared);
 
         const float denom = wodoth + (eta * widoth);
-        pdf = ggx_VNDF_H_pdf(wi, h, alpha_squared) * abs(wodoth) / pow2(denom);
+        const float pdf = ggx_VNDF_H_pdf(wi, h, alpha_squared) * abs(wodoth) / pow2(denom);
         const float jacobian = pow2(eta) * widoth * wodoth / pow2(denom);
         // wo.z cancels
-        return tint * (D * G2_over_widotn * abs(jacobian));
+        return ShadingFunctionEval(tint * (D * G2_over_widotn * abs(jacobian)), pdf, alpha);
     }
 
     override Optional<ShadingFunctionSample> sample_eval(const float3 wi,
@@ -535,7 +534,7 @@ struct GGXBTDF : BSDF {
         // refraction adds an eta^2 radiance factor. It stays finite even at alpha -> 0.
         const float weight = pow2(eta) * smith_g2_over_widotn(abs(wo.z), wi.z, alpha_squared) /
                              smith_g1_over_widotn(wi.z, alpha_squared);
-        return ShadingFunctionSample(wo, pdf, tint * weight, BSDFLobe::GlossyTransmission);
+        return ShadingFunctionSample(wo, pdf, tint * weight, BSDFLobe::GlossyTransmission, alpha);
     }
 
     Albedo get_albedo(const float3 wi) {

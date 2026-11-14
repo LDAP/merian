@@ -39,9 +39,9 @@ struct LambertDiffuseBRDF : BSDF {
         return MERIAN_INV_PI * wo.z;
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
-        pdf = this.pdf(wi, wo);
-        return albedo * pdf;
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
+        const float pdf = this.pdf(wi, wo);
+        return ShadingFunctionEval::diffuse(albedo * pdf, pdf);
     }
 
     Albedo get_albedo(const float3 wi) {

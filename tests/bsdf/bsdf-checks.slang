@@ -59,6 +59,7 @@ struct Params {
     float max_eval_pdf_err = 0;
     uint drawn_lobes[5] = {0, 0, 0, 0, 0};
     uint picked_lobes[5] = {0, 0, 0, 0, 0};
+    uint alpha_mismatches = 0;
 
     for (uint i = 0; i < params.n_samples; ++i) {
         // A below-horizon / clamped draw contributes zero and is still counted
@@ -72,14 +73,10 @@ struct Params {
         max_eval_pdf_err = merian::bsdf_validate_err(max_eval_pdf_err, check.err_eval_pdf);
 
         if (check.valid && !check.delta) {
-            float pdf;
-            merian::BSDFLobe lobe;
-            bsdf.eval_pdf_lobe(wi, check.wo, rng, pdf, lobe);
-            max_eval_pdf_err = merian::bsdf_validate_err(
-                max_eval_pdf_err, merian::bsdf_validate_relative_err(pdf, bsdf.pdf(wi, check.wo)));
+            const merian::ShadingFunctionEval e = bsdf.eval_pdf(wi, check.wo, rng);
+            alpha_mismatches += e.alpha != check.alpha ? 1 : 0;
             drawn_lobes[lobe_bin(check.lobe)]++;
-            lobe = merian::bsdf_lobe_at(lobe, bsdf.get_lobe_types(), wi, check.wo);
-            picked_lobes[lobe_bin(lobe)]++;
+            picked_lobes[lobe_bin(e.draw_lobe(wi, check.wo, rng.next_float()))]++;
         }
 
         // the albedo is the energy fraction; transmission also compresses radiance by eta^2
@@ -157,4 +154,5 @@ struct Params {
             max(max_lobe_share_err, abs(float(drawn_lobes[b]) - float(picked_lobes[b])) * inv_n);
     }
     params.output[19] = asuint(max_lobe_share_err);
+    params.output[20] = asuint(float(alpha_mismatches) * inv_n);
 }

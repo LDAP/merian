@@ -30,10 +30,11 @@ since.
 
 `shift/mapping`:
 
-- `hybrid` replays the random numbers up to the first vertex whose previous BSDF is rough
-  (`min roughness`) and whose segment is long on both sides compared to the pixel footprint
-  (`min footprint`, Lin et al. 2026, eq. 5), and reconnects there. Both thresholds are jittered per
-  path. Paths through specular chains are replayed whole.
+- `hybrid` replays the random numbers up to the first vertex whose previous direction most likely
+  comes from a rough lobe (`min roughness`) and whose segment is long on both sides compared to the
+  pixel footprint (`min footprint`, Lin et al. 2026, eq. 5), and reconnects there. Both thresholds
+  are jittered per path. Paths through specular chains are replayed whole, and so is the coat
+  reflection of a coated rough surface.
 - `reconnection` reconnects at the second vertex.
 
 `area reservoirs` integrates over the pixel area and the lens (Zhang et al. 2024): a reservoir

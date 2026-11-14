@@ -43,32 +43,15 @@ struct IridescentConductorBSDF<Inner : BSDF> : BSDF {
         return bsdf.pdf(wi, wo);
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
-        BSDFLobe lobe;
-        return eval_pdf_impl<false>(wi, wo, rng, pdf, lobe);
-    }
-
-    override float3 eval_pdf_lobe(const float3 wi,
-                                  const float3 wo,
-                                  inout RandomGenerator rng,
-                                  out float pdf,
-                                  out BSDFLobe lobe) {
-        return eval_pdf_impl<true>(wi, wo, rng, pdf, lobe);
-    }
-
-    float3 eval_pdf_impl<let LOBE : bool>(const float3 wi,
-                                          const float3 wo,
-                                          inout RandomGenerator rng,
-                                          out float pdf,
-                                          out BSDFLobe lobe) {
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
+        ShadingFunctionEval e = bsdf.eval_pdf(wi, wo, rng);
         // opposite hemispheres have no half vector, and a conductor does not transmit
         if (min(wi.z, wo.z) < BSDF_MIN_COS_THETA) {
-            pdf = bsdf.pdf(wi, wo);
-            lobe = BSDFLobe::None;
-            return float3(0.0f);
+            e.f = float3(0.0f);
+            return e;
         }
-        return fresnel(dot(wi, normalize(wi + wo))) *
-               eval_pdf_part<Inner, LOBE>(bsdf, wi, wo, rng, pdf, lobe);
+        e.f *= fresnel(dot(wi, normalize(wi + wo)));
+        return e;
     }
 
     override Optional<ShadingFunctionSample> sample_eval(const float3 wi,
@@ -139,63 +122,34 @@ struct IridescentFresnelMixBSDF<Layer : BSDF, Base : BSDF> : BSDF {
         this.iridescence = iridescence;
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
-        BSDFLobe lobe;
-        return eval_pdf_impl<false>(wi, wo, rng, pdf, lobe);
-    }
-
-    override float3 eval_pdf_lobe(const float3 wi,
-                                  const float3 wo,
-                                  inout RandomGenerator rng,
-                                  out float pdf,
-                                  out BSDFLobe lobe) {
-        return eval_pdf_impl<true>(wi, wo, rng, pdf, lobe);
-    }
-
-    float3 eval_pdf_impl<let LOBE : bool>(const float3 wi,
-                                          const float3 wo,
-                                          inout RandomGenerator rng,
-                                          out float pdf,
-                                          out BSDFLobe lobe) {
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
         if (wi.z < BSDF_MIN_COS_THETA) {
-            pdf = 0.0f;
-            lobe = BSDFLobe::None;
-            return float3(0.0f);
+            return ShadingFunctionEval(float3(0.0f), 0.0f);
         }
-        float base_pdf;
-        float layer_pdf;
-        BSDFLobe base_lobe;
-        BSDFLobe layer_lobe;
-        const float3 base_e = eval_pdf_part<Base, LOBE>(base, wi, wo, rng, base_pdf, base_lobe);
-        const float3 layer_e =
-            eval_pdf_part<Layer, LOBE>(layer, wi, wo, rng, layer_pdf, layer_lobe);
-        const float f_wi = fresnel_dielectric(wi.z, eta);
-        pdf = lerp(base_pdf, layer_pdf, f_wi);
-        lobe = BSDFLobe::None;
-        if (LOBE) {
-            lobe = pick_lobe(rng, (1.0f - f_wi) * base_pdf, f_wi * layer_pdf, f_wi, base_lobe,
-                             layer_lobe);
-        }
+        const ShadingFunctionEval base_e = base.eval_pdf(wi, wo, rng);
+        const ShadingFunctionEval layer_e = layer.eval_pdf(wi, wo, rng);
 
         // Reflect/transmit split at the microfacet angle (VdotH); the full dielectric form keeps
         // TIR -> 1 so transmissive glass reflects past the critical angle instead of going dark.
         // A transmitted direction has no half vector with wi, so fall back to the incidence angle.
         const float widoth = wi.z * wo.z > 0.0f ? abs(dot(wi, normalize(wi + wo))) : abs(wi.z);
         const float f = fresnel_dielectric(widoth, eta);
-        const float3 dielectric = lerp(base_e, layer_e, f);
+        ShadingFunctionEval e = ShadingFunctionEval::mix(lerp(base_e.f, layer_e.f, f), base_e,
+                                                         layer_e, fresnel_dielectric(wi.z, eta));
 
         // No film: plain Fresnel mix; also folds the thin-film term away when iridescence is
         // constant 0.
         if (iridescence <= 0.0f) {
-            return dielectric;
+            return e;
         }
 
         // Per-channel energy split: the reflected fraction is irf, the diffuse base carries the
         // complementary 1 - irf (Belcour); the transmitted thin-film colour is the complement.
         const float3 irf = fresnel_iridescent(1.0f, film_ior, float3(ior_f0), thickness, widoth);
-        const float3 iridescent = (1.0f - irf) * base_e + irf * layer_e;
+        const float3 iridescent = (1.0f - irf) * base_e.f + irf * layer_e.f;
 
-        return lerp(dielectric, iridescent, iridescence);
+        e.f = lerp(e.f, iridescent, iridescence);
+        return e;
     }
 
     Optional<float3> sample(const float3 wi, inout RandomGenerator rng) {
@@ -234,11 +188,10 @@ struct IridescentFresnelMixBSDF<Layer : BSDF, Base : BSDF> : BSDF {
             // The Fresnel cancels against the probability of having picked that lobe.
             if (bsdf_lobe_is_delta(s.lobe)) {
                 return ShadingFunctionSample(s.wo, (take_layer ? f : 1.0f - f) * s.pdf, s.weight,
-                                             s.lobe);
+                                             s.lobe, s.alpha);
             }
-            float pdf;
-            const float3 value = this.eval_pdf(wi, s.wo, rng, pdf);
-            return ShadingFunctionSample(s.wo, pdf, value / pdf, s.lobe);
+            const ShadingFunctionEval e = eval_pdf(wi, s.wo, rng);
+            return ShadingFunctionSample(s.wo, e.pdf, e.f / e.pdf, s.lobe, e.alpha);
         }
         return none;
     }
@@ -350,26 +303,27 @@ struct IridescentRoughDielectricBSDF : BSDF {
         return 0.0f;
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
-        pdf = 0.0f;
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
         if (is_delta() || wi.z < BSDF_MIN_COS_THETA) {
-            return float3(0.0f);
+            return ShadingFunctionEval(float3(0.0f), 0.0f);
         }
         if (wo.z > BSDF_MIN_COS_THETA) {
             const float3 R = reflectance(abs(dot(wi, normalize(wi + wo))));
-            const float3 f = GGXBRDF(alpha).eval_pdf(wi, wo, rng, pdf);
-            pdf *= max3(R);
-            return R * f;
+            ShadingFunctionEval e = GGXBRDF(alpha).eval_pdf(wi, wo, rng);
+            e.f *= R;
+            e.pdf *= max3(R);
+            return e;
         }
         if (wo.z < -BSDF_MIN_COS_THETA) {
             float3 h = normalize(wo + wi * eta);
             h *= sign(h.z);
             const float3 R = reflectance(abs(dot(wi, h)));
-            const float3 f = GGXBTDF(alpha, eta, tint).eval_pdf(wi, wo, rng, pdf);
-            pdf *= 1.0f - max3(R);
-            return (1.0f - R) * f;
+            ShadingFunctionEval e = GGXBTDF(alpha, eta, tint).eval_pdf(wi, wo, rng);
+            e.f *= 1.0f - R;
+            e.pdf *= 1.0f - max3(R);
+            return e;
         }
-        return float3(0.0f);
+        return ShadingFunctionEval(float3(0.0f), 0.0f);
     }
 
     override Optional<ShadingFunctionSample> sample_eval(const float3 wi,
@@ -409,7 +363,7 @@ struct IridescentRoughDielectricBSDF : BSDF {
             const float g = smith_g2_over_widotn(wo.z, wi.z, alpha_squared) /
                             smith_g1_over_widotn(wi.z, alpha_squared);
             const float pdf = p * ggx_VNDF_pdf_wo(wi.z, wm, alpha_squared);
-            return ShadingFunctionSample(wo, pdf, (R / p) * g, BSDFLobe::GlossyReflection);
+            return ShadingFunctionSample(wo, pdf, (R / p) * g, BSDFLobe::GlossyReflection, alpha);
         }
 
         // Refraction. Real TIR was already routed to reflection (p == 1); a refraction failure here
@@ -426,7 +380,7 @@ struct IridescentRoughDielectricBSDF : BSDF {
         const float g = smith_g2_over_widotn(abs(wo.z), wi.z, alpha_squared) /
                         smith_g1_over_widotn(wi.z, alpha_squared);
         return ShadingFunctionSample(wo, pdf, ((1.0f - R) / (1.0f - p)) * pow2(eta) * tint * g,
-                                     BSDFLobe::GlossyTransmission);
+                                     BSDFLobe::GlossyTransmission, alpha);
     }
 
     Albedo get_albedo(const float3 wi) {

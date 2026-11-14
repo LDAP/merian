@@ -30,9 +30,8 @@ struct ThinDielectricBSDF : BSDF {
         return 0.0f;
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
-        pdf = 0.0f;
-        return float3(0.0f);
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
+        return ShadingFunctionEval(float3(0.0f), 0.0f);
     }
 
     override Optional<ShadingFunctionSample> sample_eval(const float3 wi,

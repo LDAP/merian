@@ -57,6 +57,10 @@ constexpr float EVAL_PDF_REL_TOL = 1e-4f;
 // Two estimates of one lobe share from 2^18 draws: about 7 standard errors.
 constexpr float LOBE_SHARE_TOL = 0.01f;
 
+// Share of draws where rounding flips the more likely lobe between sample_eval() and
+// eval_pdf().
+constexpr float ALPHA_MISMATCH_TOL = 1e-3f;
+
 // Midpoint quadrature error of a smooth pdf on the 256x512 grid.
 constexpr float QUADRATURE_TOL = 1e-3f;
 
@@ -244,7 +248,8 @@ class BSDFTest : public ::testing::Test {
         uint32_t delta_samples; // samples drawn from a delta lobe
         float max_delta_err;    // max eval()/pdf() left at a delta direction
         float max_eval_pdf_err; // max relative |eval_pdf pdf - pdf|
-        float lobe_share_err;   // max |share sample_eval drew a lobe - share eval_pdf_lobe drew|
+        float lobe_share_err;   // max |share sample_eval drew a lobe - share eval_pdf drew|
+        float alpha_mismatch;   // share of draws whose alpha differs from eval_pdf's
     };
 
     static float as_float(uint32_t u) {
@@ -268,7 +273,7 @@ class BSDFTest : public ::testing::Test {
         const auto pipeline = ComputePipeline::create(pipe_layout, entry_point.get()->specialize());
         const auto obj_allocator = std::make_shared<SimpleShaderObjectAllocator>(allocator);
 
-        constexpr uint32_t SLOTS = 20;
+        constexpr uint32_t SLOTS = 21;
         const auto output_buffer = allocator->create_buffer(
             SLOTS * sizeof(uint32_t),
             vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst,
@@ -314,19 +319,20 @@ class BSDFTest : public ::testing::Test {
                             slots[16],
                             as_float(slots[17]),
                             as_float(slots[18]),
-                            as_float(slots[19])};
+                            as_float(slots[19]),
+                            as_float(slots[20])};
         std::fprintf(stderr,
                      "DUMP furnace=%.6g,%.6g,%.6g fse=%.3g,%.3g,%.3g albedo=%.6g,%.6g,%.6g "
                      "meancos=%.7f secos=%.4g werr=%.4g perr=%.4g pdfint=%.7f reciperr=%.4g "
-                     "acc=%.5f delta=%.5f derr=%.4g eperr=%.4g lobeerr=%.4g\n",
+                     "acc=%.5f delta=%.5f derr=%.4g eperr=%.4g lobeerr=%.4g alphaerr=%.4g\n",
                      r.furnace.x, r.furnace.y, r.furnace.z, r.furnace_stderr.x, r.furnace_stderr.y,
                      r.furnace_stderr.z, r.albedo.x, r.albedo.y, r.albedo.z, r.mean_cos,
                      r.stderr_cos, r.max_weight_err, r.max_pdf_err, r.pdf_integral, r.max_recip_err,
                      float(r.valid) / float(n_samples), float(r.delta_samples) / float(n_samples),
-                     r.max_delta_err, r.max_eval_pdf_err, r.lobe_share_err);
+                     r.max_delta_err, r.max_eval_pdf_err, r.lobe_share_err, r.alpha_mismatch);
         EXPECT_LT(r.max_eval_pdf_err, EVAL_PDF_REL_TOL) << "eval_pdf() pdf against pdf()";
-        EXPECT_LT(r.lobe_share_err, LOBE_SHARE_TOL)
-            << "eval_pdf_lobe() against sample_eval() lobes";
+        EXPECT_LT(r.lobe_share_err, LOBE_SHARE_TOL) << "eval_pdf() against sample_eval() lobes";
+        EXPECT_LT(r.alpha_mismatch, ALPHA_MISMATCH_TOL) << "eval_pdf() against sample_eval() alpha";
         return r;
     }
 

@@ -46,12 +46,15 @@ struct ShadingFunctionSample {
     float3 weight;
     // the lobe this sample was drawn from
     BSDFLobe lobe;
+    // GGX alpha of the lobe most likely to draw wo; diffuse 1, singular 0
+    float alpha;
 
     __init(const float3 wo, const float pdf, const float3 weight) {
         this.wo = wo;
         this.pdf = pdf;
         this.weight = weight;
         this.lobe = BSDFLobe::GlossyReflection;
+        this.alpha = 1.0f;
     }
 
     __init(const float3 wo, const float pdf, const float3 weight, const BSDFLobe lobe) {
@@ -59,6 +62,64 @@ struct ShadingFunctionSample {
         this.pdf = pdf;
         this.weight = weight;
         this.lobe = lobe;
+        this.alpha = bsdf_lobe_is_delta(lobe) ? 0.0f : 1.0f;
+    }
+
+    __init(const float3 wo,
+           const float pdf,
+           const float3 weight,
+           const BSDFLobe lobe,
+           const float alpha) {
+        this.wo = wo;
+        this.pdf = pdf;
+        this.weight = weight;
+        this.lobe = lobe;
+        this.alpha = alpha;
+    }
+}
+
+// An evaluation of a BSDF or PhaseFunction.
+struct ShadingFunctionEval {
+    // f(wi, wo) * dot(wo, n)
+    float3 f;
+    // probability density in solid angle
+    float pdf;
+    // the part of pdf that diffuse lobes draw wo with, glossy lobes the rest
+    float diffuse_pdf;
+    // GGX alpha of the lobe most likely to draw wo; diffuse 1
+    float alpha;
+
+    __init(const float3 f, const float pdf, const float alpha = 1.0f) {
+        this.f = f;
+        this.pdf = pdf;
+        this.diffuse_pdf = 0.0f;
+        this.alpha = alpha;
+    }
+
+    static ShadingFunctionEval diffuse(const float3 f, const float pdf) {
+        ShadingFunctionEval e = ShadingFunctionEval(f, pdf);
+        e.diffuse_pdf = pdf;
+        return e;
+    }
+
+    // The pdfs of drawing from `second` with probability `share` and from `first` otherwise.
+    static ShadingFunctionEval mix(const float3 f,
+                                   const ShadingFunctionEval first,
+                                   const ShadingFunctionEval second,
+                                   const float share) {
+        ShadingFunctionEval e;
+        e.f = f;
+        e.pdf = lerp(first.pdf, second.pdf, share);
+        e.diffuse_pdf = lerp(first.diffuse_pdf, second.diffuse_pdf, share);
+        e.alpha = share * second.pdf > (1.0f - share) * first.pdf ? second.alpha : first.alpha;
+        return e;
+    }
+
+    // The lobe wo comes from, drawn by the uniform u with the probability of coming from it.
+    BSDFLobe draw_lobe(const float3 wi, const float3 wo, const float u) {
+        const uint lobe =
+            uint(u * pdf < diffuse_pdf ? BSDFLobe::DiffuseReflection : BSDFLobe::GlossyReflection);
+        return BSDFLobe(wi.z * wo.z < 0.0f ? lobe << 4 : lobe);
     }
 }
 
@@ -86,10 +147,8 @@ interface ShadingFunction {
     /** Evaluates the ShadingFunction and pdf(). BSDFs assume a local tangent space with n = (0, 0,
      * 1), t = (1, 0, 0), b = (0, 1, 0). The incident and outgoing direction point away from the
      * shading location.
-     *
-     *  Returns solid angle: f(wi, wo) * dot(wo, n)
      */
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf);
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng);
 
     /** Samples and evaluates the ShadingFunction. BSDFs assume a local tangent space with n = (0,
      * 0, 1), t = (1, 0, 0), b = (0, 1, 0). The incident and outgoing direction point away from the
@@ -98,28 +157,15 @@ interface ShadingFunction {
      */
     Optional<ShadingFunctionSample> sample_eval(const float3 wi, inout RandomGenerator rng) {
         if (let wo = sample(wi, rng)) {
-            float p;
-            const float3 f = eval_pdf(wi, wo, rng, p);
-            return ShadingFunctionSample(wo, p, f / p);
+            const ShadingFunctionEval e = eval_pdf(wi, wo, rng);
+            return ShadingFunctionSample(wo, e.pdf, e.f / e.pdf, BSDFLobe::GlossyReflection,
+                                         e.alpha);
         }
         return none;
     }
 
     float3 eval(const float3 wi, const float3 wo, inout RandomGenerator rng) {
-        float pdf;
-        return eval_pdf(wi, wo, rng, pdf);
-    }
-
-    /** eval_pdf() that also draws the lobe sample_eval() reaches wo from, with the probability
-     * that it does. None where only one lobe reaches that side.
-     */
-    float3 eval_pdf_lobe(const float3 wi,
-                         const float3 wo,
-                         inout RandomGenerator rng,
-                         out float pdf,
-                         out BSDFLobe lobe) {
-        lobe = BSDFLobe::None;
-        return eval_pdf(wi, wo, rng, pdf);
+        return eval_pdf(wi, wo, rng).f;
     }
 }
 

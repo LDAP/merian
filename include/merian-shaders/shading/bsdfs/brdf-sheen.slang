@@ -47,14 +47,14 @@ struct SheenBRDF : BSDF {
                       sheen_lambda(ndoti));
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
-        pdf = this.pdf(wi, wo);
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
         if (min(wi.z, wo.z) < BSDF_MIN_COS_THETA) {
-            return float3(0.f);
+            return ShadingFunctionEval::diffuse(float3(0.f), 0.f);
         }
         const float3 h = normalize(wi + wo);
-        // eval_pdf returns f * wo.z, so one foreshortening cosine cancels.
-        return sheen_D(h.z) * sheen_G(wo.z, wi.z) * color / (4.f * wi.z);
+        // f carries wo.z, so one foreshortening cosine cancels.
+        return ShadingFunctionEval::diffuse(
+            sheen_D(h.z) * sheen_G(wo.z, wi.z) * color / (4.f * wi.z), this.pdf(wi, wo));
     }
 
     Optional<float3> sample(const float3 wi, inout RandomGenerator rng) {
@@ -75,9 +75,8 @@ struct SheenBRDF : BSDF {
     override Optional<ShadingFunctionSample> sample_eval(const float3 wi,
                                                          inout RandomGenerator rng) {
         if (let wo = sample(wi, rng)) {
-            float p;
-            const float3 f = eval_pdf(wi, wo, rng, p);
-            return ShadingFunctionSample(wo, p, f / p, BSDFLobe::DiffuseReflection);
+            const ShadingFunctionEval e = eval_pdf(wi, wo, rng);
+            return ShadingFunctionSample(wo, e.pdf, e.f / e.pdf, BSDFLobe::DiffuseReflection);
         }
         return none;
     }

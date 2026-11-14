@@ -37,9 +37,8 @@ struct IsotropicPhaseFunction : PhaseFunction {
         return MERIAN_INV_FOUR_PI;
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
-        pdf = MERIAN_INV_FOUR_PI;
-        return pdf;
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
+        return ShadingFunctionEval(float3(MERIAN_INV_FOUR_PI), MERIAN_INV_FOUR_PI);
     }
 }
 

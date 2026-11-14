@@ -119,9 +119,9 @@ struct DrainePhaseFunction : PhaseFunction {
         return eval(dot(-wi, wo));
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
-        pdf = eval(dot(-wi, wo));
-        return pdf;
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
+        const float pdf = eval(dot(-wi, wo));
+        return ShadingFunctionEval(float3(pdf), pdf);
     }
 }
 

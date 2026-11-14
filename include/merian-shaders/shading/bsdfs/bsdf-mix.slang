@@ -14,42 +14,16 @@ struct MixBSDF<B0 : BSDF, B1 : BSDF> : BSDF {
         this.weight = weight;
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
-        BSDFLobe lobe;
-        return eval_pdf_impl<false>(wi, wo, rng, pdf, lobe);
-    }
-
-    override float3 eval_pdf_lobe(const float3 wi,
-                                  const float3 wo,
-                                  inout RandomGenerator rng,
-                                  out float pdf,
-                                  out BSDFLobe lobe) {
-        return eval_pdf_impl<true>(wi, wo, rng, pdf, lobe);
-    }
-
-    float3 eval_pdf_impl<let LOBE : bool>(const float3 wi,
-                                          const float3 wo,
-                                          inout RandomGenerator rng,
-                                          out float pdf,
-                                          out BSDFLobe lobe) {
-        float p0 = 0.0f;
-        float p1 = 0.0f;
-        float3 e0 = float3(0.0f);
-        float3 e1 = float3(0.0f);
-        BSDFLobe l0 = BSDFLobe::None;
-        BSDFLobe l1 = BSDFLobe::None;
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
+        ShadingFunctionEval e0 = ShadingFunctionEval(float3(0.0f), 0.0f);
+        ShadingFunctionEval e1 = ShadingFunctionEval(float3(0.0f), 0.0f);
         if (weight < 1.0f) {
-            e0 = eval_pdf_part<B0, LOBE>(bsdf0, wi, wo, rng, p0, l0);
+            e0 = bsdf0.eval_pdf(wi, wo, rng);
         }
         if (weight > 0.0f) {
-            e1 = eval_pdf_part<B1, LOBE>(bsdf1, wi, wo, rng, p1, l1);
+            e1 = bsdf1.eval_pdf(wi, wo, rng);
         }
-        pdf = lerp(p0, p1, weight);
-        lobe = BSDFLobe::None;
-        if (LOBE) {
-            lobe = pick_lobe(rng, (1.0f - weight) * p0, weight * p1, weight, l0, l1);
-        }
-        return lerp(e0, e1, weight);
+        return ShadingFunctionEval::mix(lerp(e0.f, e1.f, weight), e0, e1, weight);
     }
 
     Optional<float3> sample(const float3 wi, inout RandomGenerator rng) {
@@ -73,31 +47,34 @@ struct MixBSDF<B0 : BSDF, B1 : BSDF> : BSDF {
             if (let s = bsdf1.sample_eval(wi, rng)) {
                 // The mix weight cancels against the probability of having picked that lobe.
                 if (bsdf_lobe_is_delta(s.lobe)) {
-                    return ShadingFunctionSample(s.wo, weight * s.pdf, s.weight, s.lobe);
+                    return ShadingFunctionSample(s.wo, weight * s.pdf, s.weight, s.lobe, s.alpha);
                 }
-                float other_pdf = 0.0f;
-                float3 other = float3(0.0f);
+                ShadingFunctionEval other = ShadingFunctionEval(float3(0.0f), 0.0f);
                 if (weight < 1.0f) {
-                    other = bsdf0.eval_pdf(wi, s.wo, rng, other_pdf);
+                    other = bsdf0.eval_pdf(wi, s.wo, rng);
                 }
-                const float mix_pdf = lerp(other_pdf, s.pdf, weight);
-                const float3 mix_eval = lerp(other, s.weight * s.pdf, weight);
-                return ShadingFunctionSample(s.wo, mix_pdf, mix_eval / mix_pdf, s.lobe);
+                const float mix_pdf = lerp(other.pdf, s.pdf, weight);
+                const float3 mix_eval = lerp(other.f, s.weight * s.pdf, weight);
+                const float alpha =
+                    weight * s.pdf > (1.0f - weight) * other.pdf ? s.alpha : other.alpha;
+                return ShadingFunctionSample(s.wo, mix_pdf, mix_eval / mix_pdf, s.lobe, alpha);
             }
             return none;
         }
         if (let s = bsdf0.sample_eval(wi, rng)) {
             if (bsdf_lobe_is_delta(s.lobe)) {
-                return ShadingFunctionSample(s.wo, (1.0f - weight) * s.pdf, s.weight, s.lobe);
+                return ShadingFunctionSample(s.wo, (1.0f - weight) * s.pdf, s.weight, s.lobe,
+                                             s.alpha);
             }
-            float other_pdf = 0.0f;
-            float3 other = float3(0.0f);
+            ShadingFunctionEval other = ShadingFunctionEval(float3(0.0f), 0.0f);
             if (weight > 0.0f) {
-                other = bsdf1.eval_pdf(wi, s.wo, rng, other_pdf);
+                other = bsdf1.eval_pdf(wi, s.wo, rng);
             }
-            const float mix_pdf = lerp(s.pdf, other_pdf, weight);
-            const float3 mix_eval = lerp(s.weight * s.pdf, other, weight);
-            return ShadingFunctionSample(s.wo, mix_pdf, mix_eval / mix_pdf, s.lobe);
+            const float mix_pdf = lerp(s.pdf, other.pdf, weight);
+            const float3 mix_eval = lerp(s.weight * s.pdf, other.f, weight);
+            const float alpha =
+                weight * other.pdf > (1.0f - weight) * s.pdf ? other.alpha : s.alpha;
+            return ShadingFunctionSample(s.wo, mix_pdf, mix_eval / mix_pdf, s.lobe, alpha);
         }
         return none;
     }

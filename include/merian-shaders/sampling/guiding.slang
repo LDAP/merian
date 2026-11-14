@@ -304,7 +304,11 @@ struct ScatterMixture {
         float bsdf_pdf;
         if (s.guided) {
             s.wo = guiding.sample(rng);
-            s.f_cos = bsdf.eval_pdf_lobe(wi_local, frame.to_local(s.wo), rng, bsdf_pdf, s.lobe);
+            const float3 wo_local = frame.to_local(s.wo);
+            const ShadingFunctionEval e = bsdf.eval_pdf(wi_local, wo_local, rng);
+            s.f_cos = e.f;
+            s.lobe = e.draw_lobe(wi_local, wo_local, rng.next_float());
+            bsdf_pdf = e.pdf;
         } else {
             const Optional<ShadingFunctionSample> bs = bsdf.sample_eval(wi_local, rng);
             if (!bs.hasValue) {

@@ -92,10 +92,9 @@ struct ScatterTarget<B : ShadingFunction, G : GuidingDistribution<float3>, V : H
         if (!receives(ls.wo)) {
             return float3(0);
         }
-        float bsdf_pdf;
-        const float3 f = bsdf.eval_pdf(wi_local, frame.to_local(ls.wo), rng, bsdf_pdf);
-        scatter_pdf = mixture.pdf(bsdf_pdf, guiding, ls.wo);
-        return f * ls.Li * medium.transmittance(ls.dist);
+        const ShadingFunctionEval e = bsdf.eval_pdf(wi_local, frame.to_local(ls.wo), rng);
+        scatter_pdf = mixture.pdf(e.pdf, guiding, ls.wo);
+        return e.f * ls.Li * medium.transmittance(ls.dist);
     }
 }
 
@@ -301,10 +300,11 @@ float3 trace_path<Reorder : IThreadReorder>(const ParameterBlock<Scene> scene,
             scattered = sampled_light != LIGHT_INVALID_INDEX;
             wo_world = light_dir;
             if (scattered) {
-                float bsdf_pdf;
-                f_cos = bsdf.eval_pdf_lobe(wi_local, frame.to_local(wo_world), rng, bsdf_pdf,
-                                           scatter_lobe);
-                scatter_pdf = mixture.pdf(bsdf_pdf, guiding, wo_world);
+                const float3 wo_local = frame.to_local(wo_world);
+                const ShadingFunctionEval e = bsdf.eval_pdf(wi_local, wo_local, rng);
+                f_cos = e.f;
+                scatter_lobe = e.draw_lobe(wi_local, wo_local, rng.next_float());
+                scatter_pdf = mixture.pdf(e.pdf, guiding, wo_world);
                 realized_pdf = scatter_pdf;
             }
         } else if (let s = sample_scatter(mixture, bsdf, guiding, frame, wi_local,
@@ -347,8 +347,7 @@ float3 trace_path<Reorder : IThreadReorder>(const ParameterBlock<Scene> scene,
 
         const bool transmission = wi_local.z * wo_local.z < 0.f;
         if (merian_render_limit_bounces && scattered) {
-            bounces.add(
-                bounce_kind(bsdf_lobe_at(scatter_lobe, bsdf.get_lobe_types(), wi_local, wo_local)));
+            bounces.add(bounce_kind(scatter_lobe));
             segment.is_last =
                 !merian_render_surface_cache_tail &&
                 (bounce + uint16_t(1) >= merian_render_max_path_length || bounces.used_up());

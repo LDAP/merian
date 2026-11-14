@@ -21,12 +21,13 @@ struct DiffuseTransmissionBSDF : BSDF {
         return r + t > 0.0f ? r / (r + t) : 1.0f;
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
-        pdf = this.pdf(wi, wo);
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
         if (min(abs(wi.z), abs(wo.z)) < BSDF_MIN_COS_THETA) {
-            return float3(0.0f);
+            return ShadingFunctionEval::diffuse(float3(0.0f), 0.0f);
         }
-        return MERIAN_INV_PI * (wi.z * wo.z > 0.0f ? reflectance : transmittance) * abs(wo.z);
+        return ShadingFunctionEval::diffuse(
+            MERIAN_INV_PI * (wi.z * wo.z > 0.0f ? reflectance : transmittance) * abs(wo.z),
+            this.pdf(wi, wo));
     }
 
     Optional<float3> sample(const float3 wi, inout RandomGenerator rng) {

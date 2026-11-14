@@ -55,26 +55,27 @@ struct RoughDielectricBSDF : BSDF {
         return 0.0f;
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
-        pdf = 0.0f;
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
         if (is_delta() || wi.z < BSDF_MIN_COS_THETA) {
-            return float3(0.0f);
+            return ShadingFunctionEval(float3(0.0f), 0.0f);
         }
         if (wo.z > BSDF_MIN_COS_THETA) {
             const float R = fresnel_dielectric(abs(dot(wi, normalize(wi + wo))), eta);
-            const float3 f = GGXBRDF(alpha).eval_pdf(wi, wo, rng, pdf);
-            pdf *= R;
-            return R * f;
+            ShadingFunctionEval e = GGXBRDF(alpha).eval_pdf(wi, wo, rng);
+            e.f *= R;
+            e.pdf *= R;
+            return e;
         }
         if (wo.z < -BSDF_MIN_COS_THETA) {
             float3 h = normalize(wo + wi * eta);
             h *= sign(h.z);
             const float T = 1.0f - fresnel_dielectric(abs(dot(wi, h)), eta);
-            const float3 f = GGXBTDF(alpha, eta, tint).eval_pdf(wi, wo, rng, pdf);
-            pdf *= T;
-            return T * f;
+            ShadingFunctionEval e = GGXBTDF(alpha, eta, tint).eval_pdf(wi, wo, rng);
+            e.f *= T;
+            e.pdf *= T;
+            return e;
         }
-        return float3(0.0f);
+        return ShadingFunctionEval(float3(0.0f), 0.0f);
     }
 
     override Optional<ShadingFunctionSample> sample_eval(const float3 wi,
@@ -100,7 +101,8 @@ struct RoughDielectricBSDF : BSDF {
             const float weight = smith_g2_over_widotn(wo.z, wi.z, alpha_squared) /
                                  smith_g1_over_widotn(wi.z, alpha_squared);
             const float pdf = R * ggx_VNDF_pdf_wo(wi.z, wm, alpha_squared);
-            return ShadingFunctionSample(wo, pdf, float3(weight), BSDFLobe::GlossyReflection);
+            return ShadingFunctionSample(wo, pdf, float3(weight), BSDFLobe::GlossyReflection,
+                                         alpha);
         }
 
         // Refraction. Real TIR was already routed to reflection (R == 1); a refraction failure here
@@ -116,7 +118,7 @@ struct RoughDielectricBSDF : BSDF {
         // (1 - R) cancels; the eta^2 radiance factor stays.
         const float weight = pow2(eta) * smith_g2_over_widotn(abs(wo.z), wi.z, alpha_squared) /
                              smith_g1_over_widotn(wi.z, alpha_squared);
-        return ShadingFunctionSample(wo, pdf, tint * weight, BSDFLobe::GlossyTransmission);
+        return ShadingFunctionSample(wo, pdf, tint * weight, BSDFLobe::GlossyTransmission, alpha);
     }
 
     Albedo get_albedo(const float3 wi) {

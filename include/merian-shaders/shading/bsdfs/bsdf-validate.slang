@@ -38,6 +38,7 @@ struct BSDFSampleCheck {
     // relative deviation of eval_pdf()'s pdf from pdf()
     float err_eval_pdf;
     BSDFLobe lobe;
+    float alpha;
     bool valid;       // sample() returned a direction
     bool delta;       // the draw came from a singular lobe
     bool transmitted; // the direction crossed the surface
@@ -57,6 +58,7 @@ bsdf_validate_sample<B : BSDF>(const B bsdf, const float3 wi, inout RandomGenera
     check.err_delta = 0.f;
     check.err_eval_pdf = 0.f;
     check.lobe = BSDFLobe::None;
+    check.alpha = 0.f;
     check.valid = false;
     check.delta = false;
     check.transmitted = false;
@@ -68,13 +70,14 @@ bsdf_validate_sample<B : BSDF>(const B bsdf, const float3 wi, inout RandomGenera
         check.cos_over_pdf = smp.wo.z / smp.pdf;
         check.pdf = smp.pdf;
         check.lobe = smp.lobe;
+        check.alpha = smp.alpha;
         check.delta = bsdf_lobe_is_delta(smp.lobe);
         check.transmitted = smp.wo.z * wi.z < 0.f;
 
-        float eval_pdf;
-        const float3 eval = bsdf.eval_pdf(wi, smp.wo, rng, eval_pdf);
+        const ShadingFunctionEval e = bsdf.eval_pdf(wi, smp.wo, rng);
+        const float3 eval = e.f;
         const float pdf = bsdf.pdf(wi, smp.wo);
-        check.err_eval_pdf = bsdf_validate_relative_err(eval_pdf, pdf);
+        check.err_eval_pdf = bsdf_validate_relative_err(e.pdf, pdf);
         if (check.delta) {
             check.err_delta = bsdf_validate_err(0.f, pdf);
             check.err_delta = bsdf_validate_err(check.err_delta, max(max(eval.x, eval.y), eval.z));
@@ -116,12 +119,12 @@ BSDFDirectionCheck bsdf_validate_direction<B : BSDF>(const B bsdf,
                                                      inout RandomGenerator rng) {
     BSDFDirectionCheck check;
     const float pdf = bsdf.pdf(wi, wo);
-    float eval_pdf;
-    const float3 eval = bsdf.eval_pdf(wi, wo, rng, eval_pdf);
+    const ShadingFunctionEval e = bsdf.eval_pdf(wi, wo, rng);
+    const float3 eval = e.f;
     check.sane = isfinite(pdf) && all(isfinite(eval));
     check.pdf = isfinite(pdf) ? pdf : 0.f;
     check.eval = all(isfinite(eval)) ? eval : float3(0.f);
-    check.err_eval_pdf = bsdf_validate_relative_err(eval_pdf, pdf);
+    check.err_eval_pdf = bsdf_validate_relative_err(e.pdf, pdf);
     check.err_reciprocity = 0.f;
     if (wo.z * wi.z > 0.f) {
         // eval() carries the cosine, so divide it out to compare the BSDF itself

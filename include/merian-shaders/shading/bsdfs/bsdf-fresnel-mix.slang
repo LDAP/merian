@@ -21,43 +21,16 @@ struct FresnelMixBSDF<Layer : BSDF, Base : BSDF> : BSDF {
         return weight * fresnel_schlick(cos_theta, ior_f0);
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
-        BSDFLobe lobe;
-        return eval_pdf_impl<false>(wi, wo, rng, pdf, lobe);
-    }
-
-    override float3 eval_pdf_lobe(const float3 wi,
-                                  const float3 wo,
-                                  inout RandomGenerator rng,
-                                  out float pdf,
-                                  out BSDFLobe lobe) {
-        return eval_pdf_impl<true>(wi, wo, rng, pdf, lobe);
-    }
-
-    float3 eval_pdf_impl<let LOBE : bool>(const float3 wi,
-                                          const float3 wo,
-                                          inout RandomGenerator rng,
-                                          out float pdf,
-                                          out BSDFLobe lobe) {
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
         const float F_wi = layer_share(abs(wi.z));
         // a transmitted direction has no half vector with wi, so mix by the incidence angle
         const float F = wi.z * wo.z > 0.0f ? layer_share(dot(wi, normalize(wi + wo))) : F_wi;
-        float base_pdf;
-        float layer_pdf = 0.0f;
-        BSDFLobe base_lobe;
-        BSDFLobe layer_lobe = BSDFLobe::None;
-        float3 layer_e = float3(0.0f);
-        const float3 base_e = eval_pdf_part<Base, LOBE>(base, wi, wo, rng, base_pdf, base_lobe);
+        const ShadingFunctionEval base_e = base.eval_pdf(wi, wo, rng);
+        ShadingFunctionEval layer_e = ShadingFunctionEval(float3(0.0f), 0.0f);
         if (weight > 0.0f) {
-            layer_e = eval_pdf_part<Layer, LOBE>(layer, wi, wo, rng, layer_pdf, layer_lobe);
+            layer_e = layer.eval_pdf(wi, wo, rng);
         }
-        pdf = lerp(base_pdf, layer_pdf, F_wi);
-        lobe = BSDFLobe::None;
-        if (LOBE) {
-            lobe = pick_lobe(rng, (1.0f - F_wi) * base_pdf, F_wi * layer_pdf, F_wi, base_lobe,
-                             layer_lobe);
-        }
-        return lerp(base_e, layer_e, F);
+        return ShadingFunctionEval::mix(lerp(base_e.f, layer_e.f, F), base_e, layer_e, F_wi);
     }
 
     Optional<float3> sample(const float3 wi, inout RandomGenerator rng) {
@@ -82,11 +55,10 @@ struct FresnelMixBSDF<Layer : BSDF, Base : BSDF> : BSDF {
             // The Fresnel cancels against the probability of having picked that lobe.
             if (weight <= 0.0f || bsdf_lobe_is_delta(s.lobe)) {
                 return ShadingFunctionSample(s.wo, (take_layer ? F : 1.0f - F) * s.pdf, s.weight,
-                                             s.lobe);
+                                             s.lobe, s.alpha);
             }
-            float p;
-            const float3 f = this.eval_pdf(wi, s.wo, rng, p);
-            return ShadingFunctionSample(s.wo, p, f / p, s.lobe);
+            const ShadingFunctionEval e = eval_pdf(wi, s.wo, rng);
+            return ShadingFunctionSample(s.wo, e.pdf, e.f / e.pdf, s.lobe, e.alpha);
         }
         return none;
     }

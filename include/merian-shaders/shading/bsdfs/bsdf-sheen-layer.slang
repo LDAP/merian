@@ -34,39 +34,12 @@ struct SheenLayerBSDF<Base : BSDF> : BSDF {
         return clamp(max_sheen_color * sheen_directional_albedo(ndotv, sheen_alpha), 0.f, 0.9f);
     }
 
-    float3 eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng, out float pdf) {
-        BSDFLobe lobe;
-        return eval_pdf_impl<false>(wi, wo, rng, pdf, lobe);
-    }
-
-    override float3 eval_pdf_lobe(const float3 wi,
-                                  const float3 wo,
-                                  inout RandomGenerator rng,
-                                  out float pdf,
-                                  out BSDFLobe lobe) {
-        return eval_pdf_impl<true>(wi, wo, rng, pdf, lobe);
-    }
-
-    float3 eval_pdf_impl<let LOBE : bool>(const float3 wi,
-                                          const float3 wo,
-                                          inout RandomGenerator rng,
-                                          out float pdf,
-                                          out BSDFLobe lobe) {
+    ShadingFunctionEval eval_pdf(const float3 wi, const float3 wo, inout RandomGenerator rng) {
         const float scaling = min(albedo_scaling(wi.z), albedo_scaling(wo.z));
-        float sheen_pdf;
-        float base_pdf;
-        BSDFLobe sheen_lobe;
-        BSDFLobe base_lobe;
-        const float3 f =
-            eval_pdf_part<SheenBRDF, LOBE>(sheen, wi, wo, rng, sheen_pdf, sheen_lobe) +
-            eval_pdf_part<Base, LOBE>(base, wi, wo, rng, base_pdf, base_lobe) * scaling;
-        const float p = prob_sheen(wi.z);
-        pdf = lerp(base_pdf, sheen_pdf, p);
-        lobe = BSDFLobe::None;
-        if (LOBE) {
-            lobe = pick_lobe(rng, (1.0f - p) * base_pdf, p * sheen_pdf, p, base_lobe, sheen_lobe);
-        }
-        return f;
+        const ShadingFunctionEval sheen_e = sheen.eval_pdf(wi, wo, rng);
+        const ShadingFunctionEval base_e = base.eval_pdf(wi, wo, rng);
+        return ShadingFunctionEval::mix(sheen_e.f + base_e.f * scaling, base_e, sheen_e,
+                                        prob_sheen(wi.z));
     }
 
     Optional<float3> sample(const float3 wi, inout RandomGenerator rng) {
@@ -95,11 +68,10 @@ struct SheenLayerBSDF<Base : BSDF> : BSDF {
             if (bsdf_lobe_is_delta(s.lobe)) {
                 const float scaling = min(albedo_scaling(wi.z), albedo_scaling(s.wo.z));
                 return ShadingFunctionSample(s.wo, (1.0f - p) * s.pdf,
-                                             scaling * s.weight / (1.0f - p), s.lobe);
+                                             scaling * s.weight / (1.0f - p), s.lobe, s.alpha);
             }
-            float pdf;
-            const float3 f = this.eval_pdf(wi, s.wo, rng, pdf);
-            return ShadingFunctionSample(s.wo, pdf, f / pdf, s.lobe);
+            const ShadingFunctionEval e = eval_pdf(wi, s.wo, rng);
+            return ShadingFunctionSample(s.wo, e.pdf, e.f / e.pdf, s.lobe, e.alpha);
         }
         return none;
     }

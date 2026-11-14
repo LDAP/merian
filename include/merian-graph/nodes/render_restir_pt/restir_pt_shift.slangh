@@ -148,8 +148,9 @@ RestirPTShift restir_pt_reconnect<P : IRestirPTPathSink>(const ParameterBlock<Sc
         !sp.geometric_side_agrees(wi, dir, transmission))
         return failed;
     let bsdf = sp.surface_material.get_bsdf();
-    float p_prev;
-    const float3 f_prev = bsdf.eval_pdf(wi_local, dir_local, rng, p_prev);
+    const ShadingFunctionEval prev = bsdf.eval_pdf(wi_local, dir_local, rng);
+    const float3 f_prev = prev.f;
+    const float p_prev = prev.pdf;
     if (!any(f_prev > 0.f) || !(geometry > 0.f))
         return failed;
 
@@ -163,7 +164,7 @@ RestirPTShift restir_pt_reconnect<P : IRestirPTPathSink>(const ParameterBlock<Sc
     if (hybrid) {
         if (from_inverse_geometry > 0.f && from_inverse_geometry / p_prev >= limit)
             return failed;
-        if (!forced && (!restir_pt_is_rough(bsdf, thresholds.roughness) ||
+        if (!forced && (!restir_pt_is_rough(prev.alpha, thresholds.roughness) ||
                         (!distant && 1.f / (p_prev * geometry) < limit)))
             return failed;
     }
@@ -223,8 +224,9 @@ RestirPTShift restir_pt_reconnect<P : IRestirPTPathSink>(const ParameterBlock<Sc
             !rc_sp.geometric_side_agrees(-dir, r.rc_wo, transmission_rc))
             return failed;
         let bsdf_rc = rc_sp.surface_material.get_bsdf();
-        float p_rc;
-        const float3 f_rc = bsdf_rc.eval_pdf(wi_rc, wo_rc, rng, p_rc);
+        const ShadingFunctionEval rc = bsdf_rc.eval_pdf(wi_rc, wo_rc, rng);
+        const float3 f_rc = rc.f;
+        const float p_rc = rc.pdf;
         if (!any(f_rc > 0.f))
             return failed;
         if (hybrid && inverse_geometry / p_rc < limit)

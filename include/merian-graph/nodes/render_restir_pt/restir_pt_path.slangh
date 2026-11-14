@@ -358,9 +358,9 @@ RestirPTLobe restir_pt_sample_lobe(const BSDFLobe lobe) {
     return (uint(lobe) & glossy) != 0 ? RestirPTLobeGlossy : RestirPTLobeDiffuse;
 }
 
-// Whether `bsdf` is rough enough to reconnect from [Lin et al. 2026, 4.2].
-bool restir_pt_is_rough<B : BSDF>(const B bsdf, const float threshold) {
-    return sqrt(bsdf.effective_alpha) > threshold;
+// Whether a lobe of GGX `alpha` is rough enough to reconnect from [Lin et al. 2026, 4.2].
+bool restir_pt_is_rough(const float alpha, const float threshold) {
+    return sqrt(alpha) > threshold;
 }
 
 bool restir_pt_bsdf_samples_lights<B : BSDF>(const B bsdf) {
@@ -492,6 +492,7 @@ struct RestirPTScatter {
     // solid angle density, 1 for a delta lobe
     float pdf;
     RestirPTLobe lobe;
+    float alpha;
     bool transmission;
     RayDesc ray;
 
@@ -519,6 +520,7 @@ Optional<RestirPTScatter> restir_pt_scatter<B : BSDF>(const B bsdf,
     if (let sample = bsdf.sample_eval(wi_local, scatter_rng)) {
         RestirPTScatter s;
         s.lobe = restir_pt_sample_lobe(sample.lobe);
+        s.alpha = sample.alpha;
         const float3 wo_local = sample.wo;
         s.f = s.is_delta() ? sample.weight : sample.weight * sample.pdf;
         s.pdf = s.is_delta() ? 1.f : sample.pdf;
@@ -550,7 +552,7 @@ RestirPTFrom restir_pt_from<B : BSDF>(const ParameterBlock<Scene> scene,
     from.cos = abs(dot(from.face_normal, scatter.wo));
     from.pdf = scatter.footprint_pdf();
     from.lobes = restir_pt_lobe_bits(scatter.lobe, scatter.transmission);
-    from.rough = !scatter.is_delta() && restir_pt_is_rough(bsdf, min_roughness);
+    from.rough = !scatter.is_delta() && restir_pt_is_rough(scatter.alpha, min_roughness);
     from.samples_lights = restir_pt_samples_lights(scene, bsdf, prev_frame) && !scatter.is_delta();
     return from;
 }
@@ -585,7 +587,9 @@ struct RestirPTLightTarget<B : BSDF> : IDirectLightTarget {
     }
 
     float3 unshadowed(const LightSample ls, inout RandomGenerator rng, out float scatter_pdf) {
-        return bsdf.eval_pdf(wi_local, frame.to_local(ls.wo), rng, scatter_pdf) * ls.Li;
+        const ShadingFunctionEval e = bsdf.eval_pdf(wi_local, frame.to_local(ls.wo), rng);
+        scatter_pdf = e.pdf;
+        return e.f * ls.Li;
     }
 }
 
@@ -706,8 +710,9 @@ float3 restir_pt_kept_light<B : BSDF>(const ParameterBlock<Scene> scene,
     const float3 wo_local = frame.to_local(dir);
     if (!any(Le > 0.f) || !sp.geometric_side_agrees(wi, dir, wi_local.z * wo_local.z < 0.f))
         return float3(0);
-    float p_scatter;
-    const float3 f = bsdf.eval_pdf(wi_local, wo_local, rng, p_scatter);
+    const ShadingFunctionEval scatter = bsdf.eval_pdf(wi_local, wo_local, rng);
+    const float3 f = scatter.f;
+    const float p_scatter = scatter.pdf;
     const float p_light =
         restir_pt_light_point_pdf(scene, prev_frame, light_vertex, index, light_pos, light_normal);
     if (!any(f > 0.f) || !(p_light > 0.f) ||

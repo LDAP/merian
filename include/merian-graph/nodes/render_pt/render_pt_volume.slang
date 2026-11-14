@@ -37,10 +37,9 @@ struct PhaseTarget<P : ShadingFunction, G : GuidingDistribution<float3>, V : Hom
     }
 
     float3 unshadowed(const LightSample ls, inout RandomGenerator rng, out float scatter_pdf) {
-        float phase_pdf;
-        const float3 f = phase.eval_pdf(wi_local, frame.to_local(ls.wo), rng, phase_pdf);
-        scatter_pdf = mixture.pdf(phase_pdf, guiding, ls.wo);
-        return f * ls.Li * medium.transmittance(ls.dist);
+        const ShadingFunctionEval e = phase.eval_pdf(wi_local, frame.to_local(ls.wo), rng);
+        scatter_pdf = mixture.pdf(e.pdf, guiding, ls.wo);
+        return e.f * ls.Li * medium.transmittance(ls.dist);
     }
 }
 
@@ -159,9 +158,10 @@ void render_pixel(const uint2 pixel,
             if (let lp = scene.nee.sample_point(lights, rng, sampled_entry)) {
                 wo_world = normalize(lp.pos - scatter_pos);
                 sampled_light = lp.index;
-                float phase_pdf;
-                f_cos = phase.eval_pdf(wi_local, frame.to_local(wo_world), rng, phase_pdf);
-                scatter_pdf = mixture.pdf(phase_pdf, guiding, wo_world);
+                const ShadingFunctionEval e =
+                    phase.eval_pdf(wi_local, frame.to_local(wo_world), rng);
+                f_cos = e.f;
+                scatter_pdf = mixture.pdf(e.pdf, guiding, wo_world);
                 scattered = true;
             }
         } else if (let sc = sample_scatter(mixture, phase, guiding, frame, wi_local,
