@@ -137,7 +137,7 @@ merian_deps = [
     spirv_reflect,
     stb,
     subprocess,
-    tgltf,
+    tinygltf,
     tinyexr,
     tol,
     vma,

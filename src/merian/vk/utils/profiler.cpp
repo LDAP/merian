@@ -107,8 +107,8 @@ Profiler::Profiler(const ContextHandle& context)
     gpu_sections.reserve(1024);
     cpu_sections.reserve(1024);
 
-#ifndef MERIAN_PROFILER_ENABLE
-    SPDLOG_DEBUG("MERIAN_PROFILER_ENABLE not defined. MERIAN_PROFILE_* macros are disabled.");
+#ifndef MERIAN_PROFILER_ENABLED
+    SPDLOG_DEBUG("MERIAN_PROFILER_ENABLED not defined. MERIAN_PROFILE_* macros are disabled.");
 #endif
 }
 

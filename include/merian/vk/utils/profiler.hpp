@@ -45,9 +45,9 @@ struct ProfilerReport {
  * @brief      A profiler for CPU and GPU code.
  *
  * Prefer to use the MERIAN_PROFILE_* macros which can be enabled and disabled by
- * defining MERIAN_PROFILER_ENABLE.
+ * defining MERIAN_PROFILER_ENABLED.
  *
- * Remember to export MERIAN_PROFILER_ENABLE if you want to use the profiler.
+ * Remember to export MERIAN_PROFILER_ENABLED if you want to use the profiler.
  *
  * With a query pool per iteration in flight:
  *
@@ -307,7 +307,7 @@ class [[nodiscard]] ScopedDefaultProfiler {
 #define MERIAN_PP_PICK_2(_1, _2, NAME, ...) NAME
 #define MERIAN_PP_PICK_3(_1, _2, _3, NAME, ...) NAME
 
-#ifdef MERIAN_PROFILER_ENABLE
+#ifdef MERIAN_PROFILER_ENABLED
     #define MERIAN_PROFILE_SCOPE_1(name) \
         merian::ProfileScope merian_profile_scope(merian::get_default_profiler(), name)
     #define MERIAN_PROFILE_SCOPE_2(profiler, name) \
@@ -334,8 +334,8 @@ class [[nodiscard]] ScopedDefaultProfiler {
 // Detailed scopes are intended for fine-grained, potentially per-item profiling
 // (e.g. one section per mesh / per BLAS build). They are off by default to keep
 // the GPU query pool from being exhausted; enable by defining MERIAN_PROFILER_DETAILED
-// (which also requires MERIAN_PROFILER_ENABLE).
-#if defined(MERIAN_PROFILER_ENABLE) && defined(MERIAN_PROFILER_DETAILED)
+// (which also requires MERIAN_PROFILER_ENABLED).
+#if defined(MERIAN_PROFILER_ENABLED) && defined(MERIAN_PROFILER_DETAILED)
     #define MERIAN_PROFILE_SCOPE_DETAILED(...)     MERIAN_PROFILE_SCOPE(__VA_ARGS__)
     #define MERIAN_PROFILE_SCOPE_GPU_DETAILED(...) MERIAN_PROFILE_SCOPE_GPU(__VA_ARGS__)
 #else

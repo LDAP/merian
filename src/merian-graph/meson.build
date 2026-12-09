@@ -15,7 +15,7 @@ merian_graph_deps = [
     spdlog,
     spirv_reflect,
     stb,
-    tgltf,
+    tinygltf,
     ufbx,
     vma,
     vulkan,

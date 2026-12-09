@@ -248,14 +248,14 @@ void Graph::draw_edit(Properties& props) {
 }
 
 void Graph::draw_profiler(Properties& props) {
-#ifdef MERIAN_PROFILER_ENABLE
+#ifdef MERIAN_PROFILER_ENABLED
     bool enabled = profiler_enable;
     if (props.config_bool("profiling", enabled)) {
         profiler_set_enabled(enabled);
     }
 #else
     props.output_text("Profiler disabled at compile-time!\n\n Enable with 'meson configure "
-                      "<builddir> -Dmerian:performance_profiling=true'.");
+                      "<builddir> -Dmerian:profiling=true'.");
 #endif
 
     if (profiler_enable) {

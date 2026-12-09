@@ -16,7 +16,7 @@ foreach s : shaders
     merian_shaders_src += shader_generator.process(s)
 endforeach
 
-if tgltf.found()
+if tinygltf.found()
     merian_shaders_src += 'scene/gltf_scene.cpp'
 endif
 
@@ -41,7 +41,7 @@ merian_shaders_deps = [
     spdlog,
     spirv_reflect,
     stb,
-    tgltf,
+    tinygltf,
     ufbx,
     vma,
     vulkan,

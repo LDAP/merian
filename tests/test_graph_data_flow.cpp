@@ -33,7 +33,7 @@ TEST_F(GraphResourcesTest, LayersReadWhatWasWrittenWhileProfiled) {
     run_and_check(graph, spec, 6, "overlapping");
     graph->profiler_set_enabled(true);
     run_and_check(graph, spec, 6, "profiled");
-#ifdef MERIAN_PROFILER_ENABLE
+#ifdef MERIAN_PROFILER_ENABLED
     const ProfilerReport report = graph->profiler_get_report(ProfilerReportKind::RUN);
     const auto run_nodes = std::ranges::find(report.gpu, "Run nodes", &ProfilerReport::Entry::name);
     ASSERT_NE(run_nodes, report.gpu.end());

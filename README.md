@@ -34,7 +34,7 @@ cd merian
 # cd subprojects
 # git clone https://github.com/LDAP/merian-plugin-quake
 meson setup build
-# You can enable / disable some feature by appending -Dfeature_name=enabled, for example glslang (GLSL compiler), glfw (windowing), sdl (windowing+audio), performance_profiling, tinygltf, ufbx, pbrt (scene formats) or switch to a debug build with --buildtype=debug/debugoptimized.
+# You can enable / disable some feature by appending -Dfeature_name=enabled, for example glslang (GLSL compiler), glfw (windowing), sdl (windowing+audio), profiling, gltf, fbx, pbrt, exr (scene/image formats) or switch to a debug build with --buildtype=debug/debugoptimized.
 meson compile -C build
 # this builds all the shared libraries and the merian Python package; run a graph (without one, an empty window):
 python examples/graph_run.py

@@ -3,79 +3,76 @@ option(
     'glfw',
     type: 'feature',
     value: 'auto',
-    description: 'Enable GLFW window backend.'
+    description: 'GLFW window backend.'
 )
 option(
     'sdl',
     type: 'feature',
     value: 'auto',
-    description: 'Enable SDL3 window backend.'
+    description: 'SDL3 window and audio backend.'
 )
 
-option(
-    'performance_profiling',
-    type: 'boolean',
-    value: true,
-    description: 'Enables profiling within the merian library'
-)
-
-option('loglevel',
-    type : 'combo',
-    choices : ['auto', 'info', 'debug', 'trace'],
-    value : 'auto'
-)
-
-# Shader compiler
+# Shader compilation
 option(
     'glslang',
     type: 'feature',
     value: 'auto',
-    description: 'Enable support for glslang.'
+    description: 'Runtime GLSL compilation (glslang).'
 )
 
-# Geometry and other features
+# Scene and image formats
 option(
-    'tinygltf',
+    'gltf',
     type: 'feature',
     value: 'auto',
-    description: 'Build with tinygltf support.'
+    description: 'glTF scene loading (tinygltf).'
 )
 option(
-    'ufbx',
+    'fbx',
     type: 'feature',
     value: 'auto',
-    description: 'Build with ufbx (FBX) support.'
+    description: 'FBX scene loading (ufbx).'
 )
 option(
     'pbrt',
     type: 'feature',
     value: 'auto',
-    description: 'Build with pbrt-v4 scene support (needs miniply and zlib).'
+    description: 'pbrt-v4 scene loading (miniply, zlib).'
 )
 option(
     'exr',
     type: 'feature',
     value: 'auto',
-    description: 'Build with OpenEXR image loading (tinyexr).'
+    description: 'OpenEXR image loading (tinyexr).'
 )
-option(
-    'tinybvh',
-    type: 'feature',
-    value: 'auto',
-    description: 'Build with tinybvh support.'
-)
+
+# NVIDIA and video
 option(
     'dlss',
     type: 'feature',
     value: 'auto',
-    description: 'Build with NVIDIA DLSS support. auto uses an NGX SDK that is already present; enabled downloads it (717 MB, proprietary license).'
+    description: 'NVIDIA DLSS (NGX SDK). auto uses an NGX SDK that is already present; enabled downloads it (717 MB, proprietary license).'
 )
-
 option(
     'ffmpeg',
     type: 'feature',
     value: 'auto',
-    description: 'Build the Video Source and Video Sink nodes using Vulkan hardware en-/decoding.'
+    description: 'Hardware video en-/decoding (FFmpeg).'
+)
+
+# Diagnostics
+option(
+    'profiling',
+    type: 'boolean',
+    value: true,
+    description: 'CPU and GPU profiling.'
+)
+option(
+    'loglevel',
+    type: 'combo',
+    choices: ['auto', 'info', 'debug', 'trace'],
+    value: 'auto',
+    description: 'Compile-time log level. auto uses debug for debug builds and info otherwise.'
 )
 
 # Bindings
@@ -83,7 +80,7 @@ option(
     'python',
     type: 'feature',
     value: 'enabled',
-    description: 'Build the merian Python package (needs the Python headers; nanobind from WrapDB).'
+    description: 'merian Python package (Python headers, nanobind).'
 )
 
 # Tests
@@ -93,4 +90,3 @@ option(
     value: false,
     description: 'Build and register tests.'
 )
-

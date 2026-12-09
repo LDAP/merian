@@ -6,7 +6,7 @@
 namespace merian {
 
 void Graph::profiler_set_enabled([[maybe_unused]] const bool enabled) {
-#ifdef MERIAN_PROFILER_ENABLE
+#ifdef MERIAN_PROFILER_ENABLED
     profiler_enable = enabled;
 #endif
 }

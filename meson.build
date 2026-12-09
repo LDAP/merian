@@ -52,8 +52,8 @@ if is_msvc
     global_args += ['-DVULKAN_HPP_STORAGE_SHARED']
 endif
 
-if get_option('performance_profiling')
-  global_args += ['-DMERIAN_PROFILER_ENABLE']
+if get_option('profiling')
+  global_args += ['-DMERIAN_PROFILER_ENABLED']
 endif
 
 commit = run_command('git', 'rev-parse', 'HEAD', check: true)
@@ -101,13 +101,13 @@ if not tol.found()
     tol_subp = cmake.subproject('tinyobjloader', options: tol_options)
     tol = tol_subp.dependency('tinyobjloader')
 endif
-tgltf = dependency('tinygltf', required: get_option('tinygltf'), fallback: ['tinygltf', 'tinygltf_dep'])
-if get_option('tinygltf').enable_auto_if(tgltf.found()).enabled()
-    global_args += ['-DMERIAN_TINYGLTF_ENABLED']
+tinygltf = dependency('tinygltf', required: get_option('gltf'), fallback: ['tinygltf', 'tinygltf_dep'])
+if get_option('gltf').enable_auto_if(tinygltf.found()).enabled()
+    global_args += ['-DMERIAN_GLTF_ENABLED']
 endif
-ufbx = dependency('ufbx', required: get_option('ufbx'), fallback: ['ufbx', 'ufbx_dep'])
-if get_option('ufbx').enable_auto_if(ufbx.found()).enabled()
-    global_args += ['-DMERIAN_UFBX_ENABLED']
+ufbx = dependency('ufbx', required: get_option('fbx'), fallback: ['ufbx', 'ufbx_dep'])
+if get_option('fbx').enable_auto_if(ufbx.found()).enabled()
+    global_args += ['-DMERIAN_FBX_ENABLED']
 endif
 miniply = dependency('miniply', required: get_option('pbrt'), fallback: ['miniply', 'miniply_dep'])
 zlib = dependency('zlib', required: get_option('pbrt'), fallback: ['zlib', 'zlib_dep'])
@@ -122,10 +122,6 @@ stb = dependency('stb', fallback: ['stb', 'stb_dep'], default_options : ['stb_li
 tinyexr = dependency('tinyexr', required: get_option('exr'), fallback: ['tinyexr', 'tinyexr_dep'])
 if get_option('exr').enable_auto_if(tinyexr.found()).enabled()
     global_args += ['-DMERIAN_EXR_ENABLED']
-endif
-tinybvh = dependency('tinybvh', required: false)
-if not tinybvh.found() and get_option('tinybvh').enabled()
-    tinybvh = dependency('tinybvh', fallback: ['tinybvh', 'tinybvh_dep'])
 endif
 # The NGX SDK is a proprietary 717 MB download: auto takes it only if it is already present.
 ngx = dependency('', required: false)
@@ -268,8 +264,7 @@ merian_dep = declare_dependency(
         slang,
         spdlog,
         spirv_reflect,
-        tinybvh,
-        tgltf,
+        tinygltf,
         tol,
         ffmpeg,
         vma,

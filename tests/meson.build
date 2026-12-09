@@ -61,7 +61,7 @@ if get_option('glfw').enable_auto_if(glfw.found()).enabled() and host_machine.sy
     test('extension_glfw', test_extension_glfw, timeout: 60)
 endif
 
-if tgltf.found()
+if tinygltf.found()
     test_model_dir_arg = '-DTEST_MODEL_DIR="' + meson.current_source_dir() + '/../subprojects/tinygltf/models"'
 
     test_gltf_scene = executable(
