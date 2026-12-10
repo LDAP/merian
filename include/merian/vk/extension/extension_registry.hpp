@@ -1,5 +1,6 @@
 #pragma once
 
+#include "merian/plugin/plugins.hpp"
 #include "merian/utils/pointer.hpp"
 #include "merian/vk/extension/extension.hpp"
 
@@ -164,6 +165,9 @@ class ExtensionRegistry {
 
   private:
     ExtensionRegistry();
+
+    // Released last: the factories below hold plugin code.
+    std::vector<PluginHandle> plugins;
 
     std::unordered_map<std::type_index, std::string> type_to_name;
     std::unordered_map<std::string, ExtensionFactory> name_to_factory;

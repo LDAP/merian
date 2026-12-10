@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,6 +30,22 @@ class Plugins {
     static std::vector<std::filesystem::path> resource_search_paths();
 };
 
+// A loaded plugin library, unloaded with its last handle.
+class Plugin {
+  public:
+    Plugin(DynamicLibrary&& library, const std::string& name);
+
+    const std::string& get_name() const;
+
+    const DynamicLibrary& get_library() const;
+
+  private:
+    const DynamicLibrary library;
+    const std::string name;
+};
+
+using PluginHandle = std::shared_ptr<const Plugin>;
+
 // Validates one plugin API on lib (an exported register_symbol and an abi_symbol matching
 // expected_abi), returning the register symbol and writing the plugin's name to out_name. Returns
 // nullptr if the API is absent, or warns and returns nullptr on an ABI mismatch.
@@ -39,12 +56,12 @@ void* validate_plugin_api(const DynamicLibrary& lib,
                           std::string& out_name);
 
 // Loads every discovered plugin that exports register_symbol with a matching abi_symbol and passes
-// its resolved register symbol to invoke. Kind labels the plugin API in log output. Loaded
-// libraries are kept alive for the process lifetime.
-void load_plugins(const char* register_symbol,
-                  const char* abi_symbol,
-                  std::uint32_t expected_abi,
-                  std::string_view kind,
-                  const std::function<void(void* register_symbol)>& invoke);
+// its resolved register symbol to invoke. Kind labels the plugin API in log output.
+void load_plugins(
+    const char* register_symbol,
+    const char* abi_symbol,
+    std::uint32_t expected_abi,
+    std::string_view kind,
+    const std::function<void(const PluginHandle& plugin, void* register_symbol)>& invoke);
 
 } // namespace merian

@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 
 namespace merian {
 
@@ -174,6 +175,17 @@ std::vector<std::filesystem::path> Plugins::resource_search_paths() {
     return paths;
 }
 
+Plugin::Plugin(DynamicLibrary&& library, const std::string& name)
+    : library(std::move(library)), name(name) {}
+
+const std::string& Plugin::get_name() const {
+    return name;
+}
+
+const DynamicLibrary& Plugin::get_library() const {
+    return library;
+}
+
 void* validate_plugin_api(const DynamicLibrary& lib,
                           const char* register_symbol,
                           const char* abi_symbol,
@@ -205,9 +217,7 @@ void load_plugins(const char* register_symbol,
                   const char* abi_symbol,
                   const std::uint32_t expected_abi,
                   const std::string_view kind,
-                  const std::function<void(void*)>& invoke) {
-    static std::vector<DynamicLibrary> kept_alive;
-
+                  const std::function<void(const PluginHandle&, void*)>& invoke) {
     std::unordered_set<std::string> loaded_names;
     for (const auto& path : Plugins::discover()) {
         try {
@@ -224,9 +234,9 @@ void load_plugins(const char* register_symbol,
                 SPDLOG_WARN("skipping duplicate {} plugin '{}' ({})", kind, name, path.string());
                 continue;
             }
-            invoke(register_sym);
+            const PluginHandle plugin = std::make_shared<const Plugin>(std::move(lib), name);
+            invoke(plugin, register_sym);
             SPDLOG_INFO("loaded {} plugin '{}' ({})", kind, name, path.string());
-            kept_alive.emplace_back(std::move(lib));
         } catch (const DynamicLibrary::load_failed& e) {
             SPDLOG_WARN("could not load plugin '{}': {}", path.string(), e.what());
         }

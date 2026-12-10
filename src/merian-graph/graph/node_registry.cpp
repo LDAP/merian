@@ -62,7 +62,9 @@ void NodeRegistry::load_from_plugins() {
     loaded = true;
 
     load_plugins("merian_register_nodes", "merian_node_plugin_abi_version",
-                 MERIAN_NODE_PLUGIN_ABI_VERSION, "node", [this](void* register_sym) {
+                 MERIAN_NODE_PLUGIN_ABI_VERSION, "node",
+                 [this](const PluginHandle& plugin, void* register_sym) {
+                     plugins.emplace_back(plugin);
                      reinterpret_cast<merian_register_nodes_fn>(register_sym)(*this);
                  });
 }

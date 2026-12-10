@@ -14,7 +14,7 @@ class ExtensionRegistry;
 
 // Incremented on an incompatible change to this ABI or any core API a plugin links against. Core
 // refuses to load an extension plugin reporting a different value.
-#define MERIAN_EXTENSION_PLUGIN_ABI_VERSION 1u
+#define MERIAN_EXTENSION_PLUGIN_ABI_VERSION 2u
 
 extern "C" {
 

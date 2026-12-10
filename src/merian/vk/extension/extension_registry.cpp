@@ -93,7 +93,9 @@ void ExtensionRegistry::load_from_plugins() {
     loaded = true;
 
     load_plugins("merian_register_extensions", "merian_extension_plugin_abi_version",
-                 MERIAN_EXTENSION_PLUGIN_ABI_VERSION, "extension", [this](void* register_sym) {
+                 MERIAN_EXTENSION_PLUGIN_ABI_VERSION, "extension",
+                 [this](const PluginHandle& plugin, void* register_sym) {
+                     plugins.emplace_back(plugin);
                      reinterpret_cast<merian_register_extensions_fn>(register_sym)(*this);
                  });
 }

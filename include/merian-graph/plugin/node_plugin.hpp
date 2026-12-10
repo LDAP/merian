@@ -14,7 +14,7 @@ class NodeRegistry;
 
 // Incremented on an incompatible change to this ABI or any merian-graph API a plugin links
 // against. The merian-graph extension refuses to load a node plugin reporting a different value.
-#define MERIAN_NODE_PLUGIN_ABI_VERSION 1u
+#define MERIAN_NODE_PLUGIN_ABI_VERSION 2u
 
 extern "C" {
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "merian-graph/graph/node.hpp"
+#include "merian/plugin/plugins.hpp"
 
 #include <string>
 
@@ -260,6 +261,9 @@ class NodeRegistry {
     }
 
   private:
+    // Released last: the factories below hold plugin code.
+    std::vector<PluginHandle> plugins;
+
     std::vector<std::string> nodes;
     std::map<std::string, NodeInfo> node_name_to_node_info;
 
