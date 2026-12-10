@@ -1,8 +1,9 @@
 #pragma once
 
-#include "merian/vk/context.hpp"
 #include "merian/vk/extension/extension.hpp"
 
+#include <string>
+#include <vector>
 #include <vulkan/vulkan.hpp>
 
 namespace merian {
@@ -21,41 +22,36 @@ class ExtensionVkLayerSettings : public ContextExtension {
 
   public:
     // Default constructor for registry
-    ExtensionVkLayerSettings() : ContextExtension() {}
+    ExtensionVkLayerSettings() = default;
 
     // Parameterized constructor (for direct instantiation)
-    ExtensionVkLayerSettings(const vk::ArrayProxy<vk::LayerSettingEXT>& settings)
-        : ContextExtension(), settings(settings.begin(), settings.end()) {}
+    ExtensionVkLayerSettings(const vk::ArrayProxy<vk::LayerSettingEXT>& settings);
 
     // Configuration method (called after construction from registry)
-    void set_layer_settings(const vk::ArrayProxy<vk::LayerSettingEXT>& layer_settings) {
-        settings = std::vector<vk::LayerSettingEXT>(layer_settings.begin(), layer_settings.end());
-    }
+    void set_layer_settings(const vk::ArrayProxy<vk::LayerSettingEXT>& layer_settings);
+
+    // Appends to the values of a string list setting, merged with the ones of set_layer_settings.
+    void add_layer_setting(const std::string& layer_name,
+                           const std::string& key,
+                           const std::vector<std::string>& values);
 
     // Overrides
-    ~ExtensionVkLayerSettings() {}
-    InstanceSupportInfo
-    query_instance_support(const InstanceSupportQueryInfo& /*query_info*/) override {
-        InstanceSupportInfo info;
-        info.required_extensions = {
-            VK_EXT_LAYER_SETTINGS_EXTENSION_NAME,
-        };
-        return info;
-    }
+    InstanceSupportInfo query_instance_support(const InstanceSupportQueryInfo& query_info) override;
 
-    void* pnext_instance_create_info(void* const p_next) override {
-        if (settings.empty()) {
-            return p_next; // No settings configured, skip
-        }
-        layer_settings_create_info.settingCount = settings.size();
-        layer_settings_create_info.setSettings(settings);
-        layer_settings_create_info.setPNext(p_next);
-
-        return &layer_settings_create_info;
-    }
+    void* pnext_instance_create_info(void* const p_next) override;
 
   private:
+    struct StringListSetting {
+        std::string layer_name;
+        std::string key;
+        std::vector<std::string> values;
+        std::vector<const char*> value_pointers;
+    };
+
     std::vector<vk::LayerSettingEXT> settings;
+    std::vector<StringListSetting> string_list_settings;
+
+    std::vector<vk::LayerSettingEXT> merged_settings;
     vk::LayerSettingsCreateInfoEXT layer_settings_create_info;
 };
 

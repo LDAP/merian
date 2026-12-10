@@ -13,23 +13,9 @@ class ExtensionVkValidationLayers : public ContextExtension {
 
     ExtensionVkValidationLayers() = default;
 
-    std::vector<std::string> request_extensions() override {
-        return {
-            "merian-debug-utils",
-        };
-    }
+    std::vector<std::string> request_extensions() override;
 
-    InstanceSupportInfo
-    query_instance_support(const InstanceSupportQueryInfo& query_info) override {
-        const std::string validation_layer_name = "VK_LAYER_KHRONOS_validation";
-
-        if (!query_info.supported_layers.contains(validation_layer_name)) {
-            return InstanceSupportInfo{false,
-                                       fmt::format("{} not available", validation_layer_name)};
-        }
-
-        return InstanceSupportInfo{true, "", {}, {"VK_LAYER_KHRONOS_validation"}};
-    }
+    InstanceSupportInfo query_instance_support(const InstanceSupportQueryInfo& query_info) override;
 };
 
 } // namespace merian

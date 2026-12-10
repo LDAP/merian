@@ -41,6 +41,8 @@ merian_src = files(
     'vk/extension/extension_registry.cpp',
     'vk/extension/extension_resources.cpp',
     'vk/extension/extension_vk_debug_utils.cpp',
+    'vk/extension/extension_vk_layer_settings.cpp',
+    'vk/extension/extension_vk_validation_layers.cpp',
     'vk/extension/extension_vma.cpp',
     'vk/extension/ngx/dlss.cpp',
     'vk/extension/ngx/extension_dlss.cpp',
