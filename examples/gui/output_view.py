@@ -59,9 +59,12 @@ def _display_texels(texels: np.ndarray, texel_format: str) -> np.ndarray:
     if texels.ndim == 4:
         texels = texels[0]
     if texels.dtype == np.uint8 and texels.shape[-1] == 4:
-        return (
-            texels[..., [2, 1, 0, 3]] if texel_format.startswith("B8G8R8A8") else texels
+        display = (
+            texels[..., [2, 1, 0, 3]] if texel_format.startswith("B8G8R8A8") else texels.copy()
         )
+        # Format_RGBX8888 requires opaque texels
+        display[..., 3] = 255
+        return display
     rgb = _to_rgb(_normalized(texels))
     if np.issubdtype(texels.dtype, np.floating):
         rgb = np.where(
