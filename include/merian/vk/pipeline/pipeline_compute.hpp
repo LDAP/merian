@@ -11,7 +11,8 @@ class ComputePipeline : public Pipeline {
                     const VulkanEntryPointHandle& entry_point,
                     const vk::PipelineCreateFlags flags = {},
                     const PipelineHandle& base_pipeline = {},
-                    const void* pNext = nullptr)
+                    const void* pNext = nullptr,
+                    const uint32_t subgroup_size = 0)
         : Pipeline(pipeline_layout->get_context(),
                    pipeline_layout,
                    capture_statistics(pipeline_layout->get_context(), flags)),
@@ -21,9 +22,22 @@ class ComputePipeline : public Pipeline {
 
         SPDLOG_DEBUG("create ComputePipeline ({})", fmt::ptr(this));
 
+        vk::PipelineShaderStageCreateInfo stage =
+            entry_point->get_shader_stage_create_info(context);
+        const vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo required_subgroup_size{
+            subgroup_size};
+        if (subgroup_size != 0) {
+            [[maybe_unused]] const vk::PhysicalDeviceSubgroupSizeControlFeatures& features =
+                context->get_device()->get_enabled_features().get_subgroup_size_control_features();
+            assert(features.subgroupSizeControl == VK_TRUE);
+            assert(features.computeFullSubgroups == VK_TRUE);
+            stage.flags |= vk::PipelineShaderStageCreateFlagBits::eRequireFullSubgroups;
+            stage.pNext = &required_subgroup_size;
+        }
+
         const vk::ComputePipelineCreateInfo info{
             this->flags,
-            entry_point->get_shader_stage_create_info(context),
+            stage,
             *pipeline_layout,
             base_pipeline ? base_pipeline->get_pipeline() : nullptr,
             0,
@@ -45,13 +59,16 @@ class ComputePipeline : public Pipeline {
 
     // ---------------------------------------------------------------------------
 
+    // With a subgroup_size the pipeline runs full subgroups of that size, else the driver chooses.
+    // Requires the features subgroupSizeControl and computeFullSubgroups.
     static PipelineHandle create(const PipelineLayoutHandle& pipeline_layout,
                                  const VulkanEntryPointHandle& entry_point,
                                  const vk::PipelineCreateFlags flags = {},
                                  const PipelineHandle& base_pipeline = {},
-                                 const void* pNext = nullptr) {
-        return PipelineHandle(
-            new ComputePipeline(pipeline_layout, entry_point, flags, base_pipeline, pNext));
+                                 const void* pNext = nullptr,
+                                 const uint32_t subgroup_size = 0) {
+        return PipelineHandle(new ComputePipeline(pipeline_layout, entry_point, flags,
+                                                  base_pipeline, pNext, subgroup_size));
     }
 
     // shortcurt for create(..., entry_point.specialize(spec_info),...)
