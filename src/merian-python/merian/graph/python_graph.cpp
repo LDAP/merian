@@ -46,12 +46,12 @@ PythonGraph::PythonGraph(const ContextHandle& context,
                                            "extensions=merian.graph.EXTENSIONS",
                                            MerianGraphExtension::name));
     }
-    const ResourceAllocatorHandle allocator =
-        context->get_context_extension<ExtensionResources>()->resource_allocator();
 
     std::vector<std::string> problems;
     {
         const nb::gil_scoped_release release;
+        const ResourceAllocatorHandle allocator =
+            context->get_context_extension<ExtensionResources>()->resource_allocator();
         graph = extension->create({.context = context, .resource_allocator = allocator});
         if (description) {
             problems = graph->from_description(*description);
