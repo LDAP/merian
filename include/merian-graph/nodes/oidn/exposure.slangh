@@ -1,0 +1,2 @@
+// 1 / the precision of the summed log luminance
+static const float LOG_LUMINANCE_SCALE = 256;

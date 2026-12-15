@@ -1,0 +1,55 @@
+#include "merian-graph/nodes/denox/tensor_layout.slangh"
+#include "merian-graph/nodes/oidn/exposure.slangh"
+
+StructuredBuffer<int> in_luminance;
+
+[vk::push_constant]
+ConstantBuffer<TensorLayout> layout;
+
+float get_exposure() {
+    const float KEY = 0.18;
+    const int bin_count = in_luminance[1];
+    return bin_count == 0 ? 1.0
+                          : KEY / exp2(in_luminance[0] / (LOG_LUMINANCE_SCALE * bin_count));
+}
+
+float3 nan_to_zero(const float3 value) {
+    return select(isnan(value), float3(0), value);
+}
+
+// The transfer function the networks are trained with:
+// https://github.com/RenderKit/oidn/blob/master/core/color.h
+namespace PU {
+
+static const float A = 1.41283765e+03;
+static const float B = 1.64593172e+00;
+static const float C = 4.31384981e-01;
+static const float D = -2.94139609e-03;
+static const float E = 1.92653254e-01;
+static const float F = 6.26026094e-03;
+static const float G = 9.98620152e-01;
+static const float Y0 = 1.57945760e-06;
+static const float Y1 = 3.22087631e-02;
+static const float X0 = 2.23151711e-03;
+static const float X1 = 3.70974749e-01;
+// maps the largest half to 1
+static const float NORMALIZATION = 1.0 / (E * log(65504.0 + F) + G);
+
+float forward(const float y) {
+    if (y <= Y0)
+        return A * y * NORMALIZATION;
+    if (y <= Y1)
+        return (B * pow(y, C) + D) * NORMALIZATION;
+    return (E * log(y + F) + G) * NORMALIZATION;
+}
+
+float inverse(const float encoded) {
+    const float x = encoded / NORMALIZATION;
+    if (x <= X0)
+        return x / A;
+    if (x <= X1)
+        return pow((x - D) / B, 1.0 / C);
+    return exp((x - G) / E) - F;
+}
+
+}

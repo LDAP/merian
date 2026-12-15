@@ -123,6 +123,24 @@ tinyexr = dependency('tinyexr', required: get_option('exr'), fallback: ['tinyexr
 if get_option('exr').enable_auto_if(tinyexr.found()).enabled()
     global_args += ['-DMERIAN_EXR_ENABLED']
 endif
+flatbuffers = dependency('flatbuffers', required: get_option('denox'), fallback: ['flatbuffers', 'flatbuffers_dep'])
+flatc = find_program('flatc', required: get_option('denox').disable_auto_if(not flatbuffers.found()))
+denox_enabled = flatbuffers.found() and flatc.found()
+if denox_enabled
+    global_args += ['-DMERIAN_DENOX_ENABLED']
+endif
+oidn_weights = meson.current_source_dir() / 'subprojects' / 'oidn-weights'
+if get_option('oidn').enabled()
+    if not denox_enabled
+        error('oidn needs denox')
+    endif
+    run_command(py, files('scripts/download_oidn_weights.py'), oidn_weights, check: true)
+endif
+if denox_enabled and get_option('oidn').allowed() and fs.is_dir(oidn_weights)
+    add_project_arguments('-DMERIAN_OIDN_WEIGHTS_DIR="@0@"'.format(oidn_weights), language : 'cpp')
+    install_subdir('subprojects/oidn-weights',
+        install_dir: join_paths(get_option('datadir'), 'merian', 'oidn'), strip_directory: true)
+endif
 # The NGX SDK is a proprietary 717 MB download: auto takes it only if it is already present.
 ngx = dependency('', required: false)
 if get_option('dlss').allowed()

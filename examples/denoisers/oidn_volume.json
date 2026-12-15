@@ -1,0 +1,26 @@
+{
+    "include": [
+        "oidn.json",
+        "../parts/volume.json",
+        "../parts/volume_scene.json"
+    ],
+    "nodes": {
+        "add": {
+            "enabled": true,
+            "outputs": [
+                "out->accumulate.src"
+            ],
+            "properties": {
+                "number inputs": 2
+            },
+            "type": "Reduce"
+        },
+        "render": {
+            "outputs": [
+                "irradiance->add.input_0",
+                "volume->add.input_1",
+                "volume_depth->render.prev_volume_depth"
+            ]
+        }
+    }
+}

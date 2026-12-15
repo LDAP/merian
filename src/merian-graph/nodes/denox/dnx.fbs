@@ -1,0 +1,222 @@
+// The DNX format of denox. From https://codeberg.org/hanatos/vkdt-denox, extended by the dispatch
+// requirements.
+//
+// MIT License
+//
+// Copyright (c) 2025 Karl Sassie
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+namespace denox.dnx;
+
+file_extension "dnx";
+file_identifier "dnxx";
+
+enum ScalarType:ubyte {
+  I16=0,
+  U16=1,
+  I32=2,
+  U32=3,
+  I64=4,
+  U64=5,
+  F16=6,
+  F32=7,
+  F64=8
+}
+
+table SymRef {
+  sid:uint;   // Index into sym_ir.ops
+}
+
+table ScalarLiteral {
+  dtype:ScalarType;
+  bytes:[ubyte];
+}
+
+union ScalarSource {
+  literal:ScalarLiteral,
+  symbolic:SymRef
+}
+
+table PushConstantField {
+  dtype:ScalarType;
+  offset:ushort;
+  source:ScalarSource;
+}
+
+table PushConstant {
+  size:ushort;
+  fields:[PushConstantField];
+}
+
+enum Access:ubyte {
+  ReadOnly=0,
+  WriteOnly=1,
+  ReadWrite=2
+}
+
+table DescriptorBinding {
+  binding:ushort;
+  access:Access;
+  tensor:uint;
+}
+
+table DescriptorSetBinding {
+  set:ushort;
+  bindings:[DescriptorBinding];
+}
+table DispatchInfo {
+  name:string;
+  debug_info:string;
+  src_path:string;
+  memory_reads:ScalarSource;
+  memory_writes:ScalarSource;
+  flops:ScalarSource;
+}
+
+table ComputeDispatchRequirements {
+  fixed_subgroup_size:uint32; // 0: none
+}
+
+table ComputeDispatch {
+  binary_id:uint32;
+  workgroup_count_x:ScalarSource;
+  workgroup_count_y:ScalarSource;
+  workgroup_count_z:ScalarSource;
+  entry_point:string;
+  bindings:[DescriptorSetBinding];
+  push_constant: PushConstant;
+
+  info:DispatchInfo;
+  requirements:ComputeDispatchRequirements;
+}
+
+table Buffer {
+  size:ScalarSource;
+  alignment:ushort;
+}
+
+enum TensorFormat:ushort {
+  UNKNOWN,
+  SSBO_HWC,
+  SSBO_CHW,
+  SSBO_CHWC8,
+  TEX_RGBA,
+  TEX_RGB,
+  TEX_RG,
+  TEX_R
+}
+
+enum TensorStorage:ushort{
+  StorageBuffer,
+  StorageImage,
+  SampledStorageImage,
+}
+
+table TensorInfo {
+  width:ScalarSource;
+  height:ScalarSource;
+  channels:ScalarSource;
+  format:TensorFormat;
+  storage:TensorStorage;
+  type:ScalarType;
+  name:string;
+}
+
+table Tensor {
+  buffer:uint;
+  offset:ScalarSource;
+  size:ScalarSource;
+  info:TensorInfo;
+}
+
+enum SymIROpCode:uint16 {
+  NOP = 0,
+  ADD = 1,
+  SUB = 2,
+  MUL = 3,
+  DIV = 4,
+  MOD = 5,
+  MIN = 6,
+  MAX = 7,
+  LHSC = 0x8000, // lhs is constant
+  RHSC = 0x4000, // rhs is constant
+}
+
+struct SymIROp  {
+  opcode:SymIROpCode;
+  lhs:int64;
+  rhs:int64;
+}
+
+table SymIR {
+  var_count:uint16;
+  ops:[SymIROp];
+}
+
+table TensorInitializer {
+  tensor:uint (key);
+  data:[ubyte];
+}
+
+enum Version:ushort {
+  DNX_VERSION_1_0,
+}
+
+table ModelInfo {
+  producer:string;
+  producer_version:string;
+  model_version:string;
+}
+
+enum RuntimeFeature:uint {
+  CooperativeMatrix,
+}
+
+table ValueName {
+  name: string;
+  value: ScalarSource;
+}
+
+table ShaderBinary {
+  spirv:[uint32];
+}
+
+table Model {
+  version: Version;
+  required_features:[RuntimeFeature];
+  info:ModelInfo;
+
+  tensors:[Tensor];
+  initializers:[TensorInitializer];
+
+  inputs:[uint32];
+  outputs:[uint32];
+
+  buffers:[Buffer];
+
+  dispatches:[ComputeDispatch];
+
+  shader_binaries:[ShaderBinary];
+
+  sym_ir:SymIR;
+  value_names:[ValueName];
+}
+
+root_type Model;

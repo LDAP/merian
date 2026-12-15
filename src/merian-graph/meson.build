@@ -6,6 +6,7 @@ subdir('nodes')
 subdir('objects')
 
 merian_graph_deps = [
+    flatbuffers,
     fmt,
     glfw,
     glm,
@@ -15,6 +16,7 @@ merian_graph_deps = [
     spdlog,
     spirv_reflect,
     stb,
+    subprocess,
     tinygltf,
     ufbx,
     vma,

@@ -3,6 +3,7 @@ gtest_main_dep = dependency('gtest', main : true, fallback: ['gtest', 'gtest_mai
 test_shader_dir_arg = '-DTEST_SHADER_DIR="' + meson.current_source_dir() + '"'
 
 test_timeouts = {
+    'denox': 300,
     'free_list': 30,
     'gbuffer_layout': 120,
     'geometry_utils': 30,

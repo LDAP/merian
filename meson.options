@@ -46,6 +46,21 @@ option(
     description: 'OpenEXR image loading (tinyexr).'
 )
 
+# Neural networks
+option(
+    'denox',
+    type: 'feature',
+    value: 'auto',
+    description: 'Neural networks compiled by denox (FlatBuffers). Compiling needs the denox executable at runtime.'
+)
+
+option(
+    'oidn',
+    type: 'feature',
+    value: 'auto',
+    description: 'Open Image Denoise (needs denox). enabled downloads the weights, auto uses them if they are there.'
+)
+
 # NVIDIA and video
 option(
     'dlss',

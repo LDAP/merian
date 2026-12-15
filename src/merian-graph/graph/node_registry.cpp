@@ -10,6 +10,8 @@
 #include "merian-graph/nodes/accumulate/accumulate.hpp"
 #include "merian-graph/nodes/bloom/bloom.hpp"
 #include "merian-graph/nodes/color_image/color_output.hpp"
+#include "merian-graph/nodes/denox/denox.hpp"
+#include "merian-graph/nodes/denox/denox_dispatch.hpp"
 #include "merian-graph/nodes/dlss/dlss_node.hpp"
 #include "merian-graph/nodes/error_plot/error_plot.hpp"
 #include "merian-graph/nodes/exposure/exposure.hpp"
@@ -29,6 +31,7 @@
 #include "merian-graph/nodes/imgui/imgui_node.hpp"
 #include "merian-graph/nodes/mean/mean.hpp"
 #include "merian-graph/nodes/median_approx/median.hpp"
+#include "merian-graph/nodes/oidn/oidn.hpp"
 #include "merian-graph/nodes/path_debug/path_debug.hpp"
 #include "merian-graph/nodes/reduce/reduce.hpp"
 #include "merian-graph/nodes/render_pt/render_pt.hpp"
@@ -77,6 +80,16 @@ NodeRegistry::NodeRegistry() {
     register_node_type<Bloom>("Bloom", "Glare around bright light sources, energy conserving.");
     register_node_type<ColorImage>("Color",
                                    "Outputs a image filled cleared with the selected color.");
+    register_node_type<DenoxNode>("Denox",
+                                  "Runs a neural network (ONNX), compiled for the GPU by denox.");
+    register_node_type<DenoxDispatch>("Denox Dispatch", "One dispatch of a neural network.", false);
+    register_node_type<DenoxInputImages>("Denox Input", "Converts images to tensors.", false);
+    register_node_type<DenoxOutputImages>("Denox Output", "Converts tensors to images.", false);
+    register_node_type<OIDN>("OIDN", "Denoises with the neural networks of Open Image Denoise.");
+    register_node_type<OIDNExposure>("OIDN Exposure", "Measures the exposure for OIDN.", false);
+    register_node_type<OIDNEncode>("OIDN Encode", "Converts images to the input of OIDN.", false);
+    register_node_type<OIDNDecode>("OIDN Decode", "Converts the output of OIDN to an image.",
+                                   false);
     register_node_type<DLSSNode>(
         "DLSS", "Antialias and upscale with NVIDIA DLSS, optionally denoising with Ray "
                 "Reconstruction.");
@@ -143,7 +156,8 @@ NodeRegistry::NodeRegistry() {
         false);
     register_node_type<SVGFFilter>("SVGF Filter", "One edge-avoiding filter level of SVGF.", false);
     register_node_type<SVGFTAA>(
-        "SVGF TAA", "Temporal anti-aliasing of SVGF that re-modulates the albedo.", false);
+        "SVGF TAA",
+        "Temporal anti-aliasing with the gbuffer's motion vectors, re-modulates the albedo.");
     register_node_type<SwapchainBlit>("Swapchain Blit",
                                       "Blits a graph image onto a Window node's canvas, in place.");
     register_node_type<TAA>("TAA", "Temporal Anti-Aliasing.");

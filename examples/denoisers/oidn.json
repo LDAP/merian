@@ -1,0 +1,37 @@
+{
+    "include": [
+        "none.json"
+    ],
+    "nodes": {
+        "accumulate": {
+            "outputs": [
+                "out->oidn.src"
+            ],
+            "properties": {
+                "extended search": false
+            }
+        },
+        "gbuffer": {
+            "$+$outputs": [
+                "gbuffer->oidn.gbuffer"
+            ]
+        },
+        "oidn": {
+            "enabled": true,
+            "outputs": [
+                "out->exposure.src"
+            ],
+            "properties": {
+                "quality": "fast"
+            },
+            "type": "OIDN"
+        },
+        "render": {
+            "properties": {
+                "output": {
+                    "demodulate albedo": false
+                }
+            }
+        }
+    }
+}
