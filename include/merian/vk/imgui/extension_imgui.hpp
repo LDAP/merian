@@ -14,7 +14,7 @@ class ExtensionImGui : public ContextExtension {
     static constexpr const char* name = "merian-imgui";
 
     DeviceSupportInfo query_device_support(const DeviceSupportQueryInfo& query_info) override {
-        return DeviceSupportInfo::check(query_info, {"dynamicRendering", "pushDescriptor"});
+        return DeviceSupportInfo::check(query_info, {"dynamicRendering"}, {"pushDescriptor"});
     }
 };
 
