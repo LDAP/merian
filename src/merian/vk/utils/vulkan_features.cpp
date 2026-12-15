@@ -10139,19 +10139,21 @@ void* VulkanFeatures::build_chain_for_device_creation(
     }
 
     // PhysicalDeviceCooperativeMatrixFeaturesKHR
-    if (m_cooperative_matrix_features_khr.cooperativeMatrix == VK_TRUE ||
-        m_cooperative_matrix_features_khr.cooperativeMatrixRobustBufferAccess == VK_TRUE) {
-            assert(physical_device->extension_supported(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME) &&
-                   "Feature enabled but required extension not supported");
+    if ((m_cooperative_matrix_features_khr.cooperativeMatrix == VK_TRUE ||
+        m_cooperative_matrix_features_khr.cooperativeMatrixRobustBufferAccess == VK_TRUE) &&
+        (physical_device->extension_supported(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME))) {
+                assert(physical_device->extension_supported(VK_KHR_COOPERATIVE_MATRIX_EXTENSION_NAME) &&
+                       "Feature enabled but required extension not supported");
         m_cooperative_matrix_features_khr.pNext = chain_head;
         chain_head = &m_cooperative_matrix_features_khr;
     }
 
     // PhysicalDeviceCooperativeMatrixFeaturesNV
-    if (m_cooperative_matrix_features_nv.cooperativeMatrix == VK_TRUE ||
-        m_cooperative_matrix_features_nv.cooperativeMatrixRobustBufferAccess == VK_TRUE) {
-            assert(physical_device->extension_supported(VK_NV_COOPERATIVE_MATRIX_EXTENSION_NAME) &&
-                   "Feature enabled but required extension not supported");
+    if ((m_cooperative_matrix_features_nv.cooperativeMatrix == VK_TRUE ||
+        m_cooperative_matrix_features_nv.cooperativeMatrixRobustBufferAccess == VK_TRUE) &&
+        (physical_device->extension_supported(VK_NV_COOPERATIVE_MATRIX_EXTENSION_NAME))) {
+                assert(physical_device->extension_supported(VK_NV_COOPERATIVE_MATRIX_EXTENSION_NAME) &&
+                       "Feature enabled but required extension not supported");
         m_cooperative_matrix_features_nv.pNext = chain_head;
         chain_head = &m_cooperative_matrix_features_nv;
     }
@@ -11153,17 +11155,19 @@ void* VulkanFeatures::build_chain_for_device_creation(
     }
 
     // PhysicalDeviceRayTracingInvocationReorderFeaturesEXT
-    if (m_ray_tracing_invocation_reorder_features_ext.rayTracingInvocationReorder == VK_TRUE) {
-            assert(physical_device->extension_supported(VK_EXT_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME) &&
-                   "Feature enabled but required extension not supported");
+    if ((m_ray_tracing_invocation_reorder_features_ext.rayTracingInvocationReorder == VK_TRUE) &&
+        (physical_device->extension_supported(VK_EXT_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME))) {
+                assert(physical_device->extension_supported(VK_EXT_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME) &&
+                       "Feature enabled but required extension not supported");
         m_ray_tracing_invocation_reorder_features_ext.pNext = chain_head;
         chain_head = &m_ray_tracing_invocation_reorder_features_ext;
     }
 
     // PhysicalDeviceRayTracingInvocationReorderFeaturesNV
-    if (m_ray_tracing_invocation_reorder_features_nv.rayTracingInvocationReorder == VK_TRUE) {
-            assert(physical_device->extension_supported(VK_NV_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME) &&
-                   "Feature enabled but required extension not supported");
+    if ((m_ray_tracing_invocation_reorder_features_nv.rayTracingInvocationReorder == VK_TRUE) &&
+        (physical_device->extension_supported(VK_NV_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME))) {
+                assert(physical_device->extension_supported(VK_NV_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME) &&
+                       "Feature enabled but required extension not supported");
         m_ray_tracing_invocation_reorder_features_nv.pNext = chain_head;
         chain_head = &m_ray_tracing_invocation_reorder_features_nv;
     }

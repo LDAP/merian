@@ -986,8 +986,18 @@ def generate_device_creation_for_group(group, group_idx: int) -> list[str]:
     return lines
 
 
-def generate_device_creation_for_independent(feat: FeatureStruct) -> list[str]:
+def generate_device_creation_for_independent(
+    feat: FeatureStruct, shared_features: set[str]
+) -> list[str]:
     """Generate simple if block for an independent struct (not in any group)."""
+    # set_feature() also enables the feature in the structs of unsupported extensions
+    if any(m.name in shared_features for m in feat.feature_members):
+        return [
+            f"    // {feat.cpp_name}",
+            *generate_single_feature(feat, "    "),
+            "",
+        ]
+
     lines = []
     member_name = generate_member_name(feat.cpp_name)
     feature_condition = generate_feature_enabled_condition(feat)
@@ -1073,8 +1083,13 @@ def generate_helper_functions(features: list[FeatureStruct], tags) -> list[str]:
             "    // Independent features (no aliases or aggregation relationships)"
         )
         lines.append("")
+        shared_features = {
+            name
+            for name, structs in build_feature_to_structs_map(features).items()
+            if len(structs) > 1
+        }
         for feat in independent:
-            lines.extend(generate_device_creation_for_independent(feat))
+            lines.extend(generate_device_creation_for_independent(feat, shared_features))
 
     lines.extend(
         [
