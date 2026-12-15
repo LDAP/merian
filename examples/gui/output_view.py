@@ -55,12 +55,19 @@ def _to_color(components: np.ndarray) -> QtGui.QColor:
     return QtGui.QColor.fromRgbF(*_to_rgb(_normalized(components)))
 
 
-def _display_texels(texels: np.ndarray, texel_format: str) -> np.ndarray:
+def _display_texels(
+    texels: np.ndarray, texel_format: str
+) -> tuple[np.ndarray, QtGui.QImage.Format]:
     if texels.ndim == 4:
         texels = texels[0]
     if texels.dtype == np.uint8 and texels.shape[-1] == 4:
-        return (
-            texels[..., [2, 1, 0, 3]] if texel_format.startswith("B8G8R8A8") else texels
+        # Qt copies the X byte into the window, where compositors read it as alpha
+        packed = texels.view(np.uint32)
+        np.bitwise_or(packed, np.uint32(0xFF000000), out=packed)
+        return texels, (
+            QtGui.QImage.Format.Format_RGB32
+            if texel_format.startswith("B8G8R8A8")
+            else QtGui.QImage.Format.Format_RGBX8888
         )
     rgb = _to_rgb(_normalized(texels))
     if np.issubdtype(texels.dtype, np.floating):
@@ -69,7 +76,7 @@ def _display_texels(texels: np.ndarray, texel_format: str) -> np.ndarray:
         )
     display = np.full((*rgb.shape[:2], 4), 255, np.uint8)
     display[..., :3] = np.round(rgb * 255)
-    return display
+    return display, QtGui.QImage.Format.Format_RGBX8888
 
 
 class SourceKind(enum.Enum):
@@ -100,23 +107,17 @@ def _centered(size: QtCore.QSize, rect: QtCore.QRect) -> QtCore.QRect:
     return target
 
 
-def _texel_image(texels: np.ndarray) -> QtGui.QImage:
+def _texel_image(texels: np.ndarray, image_format: QtGui.QImage.Format) -> QtGui.QImage:
     height, width, _ = texels.shape
-    return QtGui.QImage(
-        texels.data,
-        width,
-        height,
-        texels.strides[0],
-        QtGui.QImage.Format.Format_RGBX8888,
-    )
+    return QtGui.QImage(texels.data, width, height, texels.strides[0], image_format)
 
 
 def save_capture(capture: mg.Capture | mg.HostWindow.Frame, path: Path) -> None:
     if capture.array.ndim == 1:
         path.write_bytes(capture.array.tobytes())
         return
-    texels = _display_texels(capture.array, capture.format)
-    if not _texel_image(texels).save(str(path)):
+    texels, image_format = _display_texels(capture.array, capture.format)
+    if not _texel_image(texels, image_format).save(str(path)):
         raise OSError(f"cannot write {path}")
 
 
@@ -255,9 +256,9 @@ class CaptureImage:
         self.drawn = QtCore.QRectF()
 
     def save(self, path: Path) -> None:
-        if self.texels is None:
+        if self.image is None:
             raise OSError("the view shows nothing to save yet")
-        if not _texel_image(self.texels).save(str(path)):
+        if not self.image.save(str(path)):
             raise OSError(f"cannot write {path}")
 
     def area(self, rect: QtCore.QRect) -> QtCore.QRectF:
@@ -266,12 +267,11 @@ class CaptureImage:
     def set_capture(
         self, capture: mg.Capture | mg.HostWindow.Frame | None, pixel_ratio: float
     ) -> None:
-        self.texels = (
-            _display_texels(capture.array, capture.format) if capture else None
-        )
+        self.texels = None
         self.image = None
-        if self.texels is not None:
-            self.image = _texel_image(self.texels)
+        if capture is not None:
+            self.texels, image_format = _display_texels(capture.array, capture.format)
+            self.image = _texel_image(self.texels, image_format)
             self.image.setDevicePixelRatio(pixel_ratio)
 
     def draw(self, painter: QtGui.QPainter, rect: QtCore.QRect) -> None:
