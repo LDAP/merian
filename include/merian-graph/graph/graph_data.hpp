@@ -46,8 +46,11 @@ struct NodeConnectors {
     std::vector<Input> inputs;
     // the ones consumers can connect to: declared, then the public ones of a subgraph by name
     std::vector<Output> outputs;
-    // (input -> (node, output)), also to connectors that are not described
+    // (input -> (node, output)), also to connectors that are not described; for a subnode also
+    // (input -> (parent, public input))
     std::unordered_map<std::string, std::pair<std::string, std::string>> connections;
+    // (public output -> (subnode, output))
+    std::unordered_map<std::string, std::pair<std::string, std::string>> public_outputs;
 };
 
 namespace graph_internal {

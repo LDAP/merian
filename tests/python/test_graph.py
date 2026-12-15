@@ -176,6 +176,21 @@ class GraphTest(unittest.TestCase):
             with self.assertRaises(KeyError):
                 node.state
 
+    def test_subnodes(self):
+        description = mg.Description()
+        description.add_node("Denoiser (SVGF)", "svgf", {"iterations": 2})
+        with mg.Graph(self.context, description) as graph:
+            graph.connect()
+            svgf = graph.nodes["svgf"]
+            self.assertNotIn("svgf:taa", graph.nodes)
+            self.assertEqual(svgf.subnodes["svgf:taa"].type, "SVGF TAA")
+            self.assertEqual(svgf.subnodes["svgf:taa"].subnodes, {})
+            self.assertEqual(svgf.public_outputs["out"], ("svgf:taa", "out"))
+            connections = [node.connections for node in svgf.subnodes.values()]
+            sources = {source for c in connections for source in c.values()}
+            self.assertIn(("svgf", "src"), sources)
+            self.assertIn(("svgf:filter 0", "out"), sources)
+
     def test_image_sink_converts_and_fits(self):
         description = mg.Description()
         description.add_node(

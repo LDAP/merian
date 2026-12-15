@@ -546,7 +546,27 @@ NodeConnectors Graph::node_get_connectors(const std::string& identifier) const {
         connectors.connections.try_emplace(input, node_data.at(source.node).identifier,
                                            source.name);
     }
+    for (const auto& [input, source] : data.subgraph_sources) {
+        connectors.connections.try_emplace(input, node_data.at(source.node).identifier,
+                                           source.name);
+    }
+    for (const auto& [input, public_input] : data.public_feeds) {
+        connectors.connections.try_emplace(input, node_data.at(data.parent).identifier,
+                                           public_input);
+    }
+    for (const auto& [output, source] : data.public_outputs) {
+        connectors.public_outputs.try_emplace(output, node_data.at(source.node).identifier,
+                                              source.name);
+    }
     return connectors;
+}
+
+std::vector<std::string> Graph::node_get_subnodes(const std::string& identifier) const {
+    std::vector<std::string> subnodes;
+    std::ranges::transform(node_data.at(node_for(identifier)).children,
+                           std::back_inserter(subnodes),
+                           [&](const NodeHandle& child) { return node_data.at(child).identifier; });
+    return subnodes;
 }
 
 void Graph::request_reconnect() {

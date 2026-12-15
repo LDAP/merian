@@ -16,6 +16,9 @@ nodes and connections. Hollow inputs are optional; grey connectors and dashed
 connections were connected but are not described by their node now. Positions are
 stored in the saved config.
 
+Double-click a node that is drawn as a stack to see its subnodes; the path at the top and
+Backspace lead back. Its parent connects them, so they cannot be edited.
+
 The graph navigates like Blender's node editor: the middle button pans, with Ctrl it
 zooms, the wheel and a pinch zoom, Shift+wheel and two fingers pan, Home shows all nodes.
 Right-click a node for its menu. Shift+A adds a
@@ -30,7 +33,9 @@ merian's log. The preferences are stored for the user, not in the config.
 """
 
 import argparse
+import dataclasses
 import functools
+import html
 import itertools
 import json
 import math
@@ -42,7 +47,7 @@ import time
 import traceback
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 from typing import NamedTuple
@@ -162,6 +167,8 @@ _NODE_SPACING = 30
 _ROW_HEIGHT = 20
 _SHADOW = ((5, 22), (2, 34))
 _SHADOW_OFFSET = 3
+# Of the node drawn behind one with subnodes
+_STACK_OFFSET = 5
 # The center of the first connector row
 _TITLE_HEIGHT = 44
 _WORLD = QtCore.QRectF(-1e5, -1e5, 2e5, 2e5)
@@ -192,6 +199,9 @@ class _NodeInfo:
     outputs: list[_Output]
     # input -> (node, output)
     connections: dict[str, tuple[str, str]]
+    # output -> (subnode, output)
+    public_outputs: dict[str, tuple[str, str]] = field(default_factory=dict)
+    subnodes: dict[str, "_NodeInfo"] = field(default_factory=dict)
 
     def delay(self, input_name: str) -> int:
         return next((i.delay for i in self.inputs if i.name == input_name), 0)
@@ -233,22 +243,91 @@ def _view_sources(state: _GraphState) -> list[Source]:
     return sources
 
 
+def _read_node(node: mg.Node, inactive: dict[str, str]) -> _NodeInfo:
+    return _NodeInfo(
+        node.type,
+        node.state,
+        inactive.get(node.identifier),
+        [_Input(i.name, i.delay, i.optional) for i in node.inputs],
+        [_Output(o.name, o.kind) for o in node.outputs],
+        node.connections,
+        node.public_outputs,
+        {
+            identifier: _read_node(subnode, inactive)
+            for identifier, subnode in node.subnodes.items()
+        },
+    )
+
+
 def _read_state(graph: mg.Graph, hidden: set[str]) -> _GraphState:
     inactive = graph.inactive_nodes
-    nodes = {}
-    for identifier, node in graph.nodes.items():
-        if identifier in hidden:
-            continue
-        nodes[identifier] = _NodeInfo(
-            node.type,
-            node.state,
-            inactive.get(identifier),
-            [_Input(i.name, i.delay, i.optional) for i in node.inputs],
-            [_Output(o.name, o.kind) for o in node.outputs],
-            node.connections,
-        )
+    nodes = {
+        identifier: _read_node(node, inactive)
+        for identifier, node in graph.nodes.items()
+        if identifier not in hidden
+    }
     windows = {identifier: window.title for identifier, window in graph.windows.items()}
     return _GraphState(nodes, windows)
+
+
+def _parent(identifier: str) -> str | None:
+    return identifier.rpartition(":")[0] or None
+
+
+def _find_node(nodes: dict, identifier: str | None):
+    """Returns the node or subnode (mg.Node or _NodeInfo), or None."""
+    if identifier is None or identifier in nodes:
+        return nodes.get(identifier)
+    parent = _find_node(nodes, _parent(identifier))
+    return parent.subnodes.get(identifier) if parent else None
+
+
+def _subgraph(nodes: dict[str, _NodeInfo], identifier: str) -> dict[str, _NodeInfo]:
+    """Returns the subnodes and a node each for the inputs and outputs of the parent."""
+    parent = _find_node(nodes, identifier)
+    siblings = (
+        nodes
+        if (outer := _parent(identifier)) is None
+        else (_find_node(nodes, outer).subnodes)
+    )
+
+    def input_kind(name: str) -> mg.ConnectorKind:
+        source, output = parent.connections.get(name, (None, ""))
+        return (
+            siblings[source].output_kind(output)
+            if source in siblings
+            else mg.ConnectorKind.OTHER
+        )
+
+    inputs, outputs = f"{identifier}:.inputs", f"{identifier}:.outputs"
+    shown = {}
+    if parent.inputs:
+        shown[inputs] = _NodeInfo(
+            "",
+            mg.NodeState.OK,
+            None,
+            [],
+            [_Output(i.name, input_kind(i.name)) for i in parent.inputs],
+            {},
+        )
+    for subnode_identifier, subnode in parent.subnodes.items():
+        shown[subnode_identifier] = dataclasses.replace(
+            subnode,
+            connections={
+                input_name: (inputs if source == identifier else source, output)
+                for input_name, (source, output) in subnode.connections.items()
+            },
+        )
+    if parent.public_outputs:
+        shown[outputs] = _NodeInfo(
+            "",
+            mg.NodeState.OK,
+            None,
+            [_Input(name, 0, False) for name in sorted(parent.public_outputs)],
+            [],
+            parent.public_outputs,
+        )
+    return shown
 
 
 def _undescribed_outputs(nodes: dict[str, _NodeInfo]) -> dict[str, list[str]]:
@@ -863,11 +942,10 @@ class _GraphWorker(QtCore.QObject):
         self.properties_request = (sequence, identifier, recorder)
 
     def record(self, sequence: int, identifier: str | None, recorder: Recorder) -> None:
-        nodes = self.graph.nodes
         if identifier is None:
             record = self.graph.properties
-        elif identifier in nodes:
-            record = nodes[identifier].properties
+        elif node := _find_node(self.graph.nodes, identifier):
+            record = node.properties
         else:
             return
         try:
@@ -992,7 +1070,11 @@ class _NodeItem(QtWidgets.QGraphicsRectItem):
         ]
         outputs = [(o.name, False, True, o.kind) for o in node.outputs]
         outputs += [(name, False, False, other) for name in extra_outputs]
-        self.identifier_width = _text_width(identifier, bold=True)
+        # Of the subgraph's own connectors
+        self.boundary = not node.node_type
+        self.name = identifier.rpartition(":")[2].removeprefix(".")
+        self.has_subnodes = bool(node.subnodes)
+        self.identifier_width = _text_width(self.name, bold=True)
         connector_width = (
             max((_text_width(connector[0]) for connector in inputs), default=0)
             + max((_text_width(connector[0]) for connector in outputs), default=0)
@@ -1017,11 +1099,8 @@ class _NodeItem(QtWidgets.QGraphicsRectItem):
         )
         self.edges: list[_Edge] = []
         flags = self.GraphicsItemFlag
-        self.setFlags(
-            flags.ItemIsMovable
-            | flags.ItemIsSelectable
-            | flags.ItemSendsGeometryChanges
-        )
+        self.setFlags(flags.ItemIsMovable | flags.ItemSendsGeometryChanges)
+        self.setFlag(flags.ItemIsSelectable, not self.boundary)
         if node.inactive_reason:
             self.setToolTip(node.inactive_reason)
         self.inputs = {
@@ -1062,6 +1141,14 @@ class _NodeItem(QtWidgets.QGraphicsRectItem):
                 _CORNER_RADIUS + grow,
                 _CORNER_RADIUS + grow,
             )
+        if self.has_subnodes:
+            painter.setPen(QtGui.QPen(QtGui.QColor(THEME["overlay"]), 1))
+            painter.setBrush(QtGui.QColor(THEME["surface_hi"]))
+            painter.drawRoundedRect(
+                rect.translated(_STACK_OFFSET, _STACK_OFFSET),
+                _CORNER_RADIUS,
+                _CORNER_RADIUS,
+            )
         body = QtGui.QPainterPath()
         body.addRoundedRect(rect, _CORNER_RADIUS, _CORNER_RADIUS)
         painter.fillPath(body, QtGui.QColor(THEME["surface"]))
@@ -1080,7 +1167,7 @@ class _NodeItem(QtWidgets.QGraphicsRectItem):
         align = QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignVCenter
         painter.setFont(_bold_font())
         painter.setPen(QtGui.QColor(THEME["text"]))
-        painter.drawText(title, align, self.identifier)
+        painter.drawText(title, align, self.name)
         painter.setFont(QtWidgets.QApplication.font())
         painter.setPen(QtGui.QColor(THEME["text_dim"]))
         painter.drawText(
@@ -1255,6 +1342,9 @@ class _GraphView(QtWidgets.QGraphicsView):
     # identifier or None
     node_selected = QtCore.Signal(object)
     node_clicked = QtCore.Signal(str)
+    node_double_clicked = QtCore.Signal(str)
+    # The node whose subnodes to show, None for the graph
+    subgraph_requested = QtCore.Signal(object)
     time_clicked = QtCore.Signal(str)
     # node type, scene position
     node_requested = QtCore.Signal(str, object)
@@ -1265,6 +1355,22 @@ class _GraphView(QtWidgets.QGraphicsView):
         super().__init__()
         self.setScene(QtWidgets.QGraphicsScene(self))
         self.items_by_identifier: dict[str, _NodeItem] = {}
+        # The node whose subnodes are shown, None for the graph; only the graph can be edited
+        self.subgraph: str | None = None
+        self.hidden_positions: dict[str | None, dict[str, QtCore.QPointF]] = {}
+        self.hidden_views: dict[
+            str | None, tuple[QtGui.QTransform, QtCore.QPointF]
+        ] = {}
+        self.path_label = QtWidgets.QLabel(self, objectName="path")
+        self.path_label.setStyleSheet(
+            f"#path {{ background: {THEME['surface']}; padding: 4px 8px;"
+            " border-radius: 4px; }"
+        )
+        self.path_label.move(8, 8)
+        self.path_label.hide()
+        self.path_label.linkActivated.connect(
+            lambda link: self.subgraph_requested.emit(link.removeprefix("#") or None)
+        )
         self.dragged: _Connector | None = None
         self.drag_line: QtWidgets.QGraphicsLineItem | None = None
         self.detached: _Edge | None = None
@@ -1345,6 +1451,29 @@ class _GraphView(QtWidgets.QGraphicsView):
         super().resizeEvent(event)
         self.resize_timer.start()
 
+    def open_subgraph(self, identifier: str | None) -> bool:
+        """The next show_graph() shows its subnodes; returns whether it did before."""
+        self.hidden_positions[self.subgraph] = self.positions(self.subgraph)
+        center = self.mapToScene(self.viewport().rect().center())
+        self.hidden_views[self.subgraph] = (self.transform(), center)
+        self.items_by_identifier = {}
+        self.subgraph = identifier
+        links = ['<a href="#">Graph</a>']
+        path = identifier.split(":") if identifier else []
+        links += [
+            f'<a href="#{":".join(path[: end + 1])}">{html.escape(name)}</a>'
+            for end, name in enumerate(path[:-1])
+        ]
+        self.path_label.setText(" › ".join([*links, *map(html.escape, path[-1:])]))
+        self.path_label.adjustSize()
+        self.path_label.setVisible(identifier is not None)
+        return identifier in self.hidden_views
+
+    def restore_view(self) -> None:
+        transform, center = self.hidden_views[self.subgraph]
+        self.setTransform(transform)
+        self.centerOn(center)
+
     def show_graph(
         self,
         nodes: dict[str, _NodeInfo],
@@ -1352,7 +1481,7 @@ class _GraphView(QtWidgets.QGraphicsView):
         shown: set[tuple[str, str]],
         selected: str | None,
     ) -> None:
-        positions = self.positions() | new_positions
+        positions = self.positions(self.subgraph) | new_positions
         graphics = self.scene()
         graphics.blockSignals(True)
         self.end_gestures()
@@ -1396,11 +1525,24 @@ class _GraphView(QtWidgets.QGraphicsView):
             widths[layers[identifier]] = max(
                 widths[layers[identifier]], item.rect().width()
             )
-        column_x, x = {}, 0.0
+        heights = defaultdict(float)
+        for identifier, item in self.items_by_identifier.items():
+            heights[layers[identifier]] += item.rect().height() + _NODE_SPACING
+        # Subgraphs are long chains, which wrap into rows as wide as the view
+        row_width = math.inf
+        if self.subgraph is not None and widths:
+            area = sum(width + _LAYER_SPACING for width in widths.values())
+            area *= max(heights.values()) + _LAYER_SPACING
+            view = self.viewport().rect()
+            row_width = math.sqrt(area * view.width() / max(view.height(), 1))
+        column_x, column_y = {}, defaultdict(float)
+        x, y, row_height = 0.0, 0.0, 0.0
         for layer in sorted(widths):
-            column_x[layer] = x
+            if x and x + widths[layer] > row_width:
+                x, y, row_height = 0.0, y + row_height + _LAYER_SPACING, 0.0
+            column_x[layer], column_y[layer] = x, y
             x += widths[layer] + _LAYER_SPACING
-        column_y = defaultdict(float)
+            row_height = max(row_height, heights[layer])
         for identifier in sorted(nodes, key=lambda i: (layers[i], i)):
             item = self.items_by_identifier[identifier]
             if identifier in positions:
@@ -1411,11 +1553,14 @@ class _GraphView(QtWidgets.QGraphicsView):
             column_y[layer] += item.rect().height() + _NODE_SPACING
 
     def fit(self, min_scale: float = _MIN_FIT_SCALE) -> None:
-        bounds = self.scene().itemsBoundingRect()
+        bounds = QtCore.QRectF()
+        for item in self.items_by_identifier.values():
+            bounds |= item.sceneBoundingRect()
         self.resetTransform()
         if bounds.isEmpty():
             self.centerOn(0, 0)
             return
+        bounds.adjust(-_LAYER_SPACING, -_LAYER_SPACING, _LAYER_SPACING, _NODE_SPACING)
         self.fitInView(bounds, QtCore.Qt.AspectRatioMode.KeepAspectRatio)
         scale = min(max(self.transform().m11(), min_scale), 1.0)
         self.resetTransform()
@@ -1448,6 +1593,8 @@ class _GraphView(QtWidgets.QGraphicsView):
         self.dragged = self.drag_line = self.detached = self.pressed = None
         self.scene().clear()
         self.items_by_identifier = {}
+        self.open_subgraph(None)
+        self.hidden_positions, self.hidden_views = {}, {}
 
     def set_node_times(self, times: dict[str, float]) -> None:
         self.node_times = times
@@ -1455,14 +1602,23 @@ class _GraphView(QtWidgets.QGraphicsView):
             del self.time_formats[identifier]
         total = sum(times.values()) or 1.0
         for identifier, item in self.items_by_identifier.items():
-            if (milliseconds := times.get(identifier)) is None:
+            # The subnodes have entries of their own
+            own = [
+                milliseconds
+                for name, milliseconds in times.items()
+                if name == identifier or name.startswith(f"{identifier}:")
+            ]
+            milliseconds = sum(own) if own else None
+            if milliseconds is None:
                 item.set_time(None, 0.0)
             else:
                 item.set_time(
                     self.time_formats[identifier](milliseconds), milliseconds / total
                 )
 
-    def positions(self) -> dict[str, QtCore.QPointF]:
+    def positions(self, subgraph: str | None) -> dict[str, QtCore.QPointF]:
+        if subgraph != self.subgraph or not self.items_by_identifier:
+            return self.hidden_positions.get(subgraph, {})
         return {
             identifier: item.pos()
             for identifier, item in self.items_by_identifier.items()
@@ -1492,7 +1648,7 @@ class _GraphView(QtWidgets.QGraphicsView):
             self.menu_suppressed = False
             return
         connector = self.connector_at(QtCore.QPointF(event.pos()))
-        if connector and connector.is_output:
+        if connector and connector.is_output and not connector.node.boundary:
             self.output_menu_requested.emit(
                 connector.node.identifier, connector.name, event.globalPos()
             )
@@ -1501,15 +1657,26 @@ class _GraphView(QtWidgets.QGraphicsView):
         while item is not None and not isinstance(item, _NodeItem):
             item = item.parentItem()
         if item is not None:
-            self.node_menu_requested.emit(item.identifier, event.globalPos())
+            if not item.boundary:
+                self.node_menu_requested.emit(item.identifier, event.globalPos())
             return
         self.show_picker(event.pos(), event.globalPos())
 
     def show_picker(
         self, position: QtCore.QPoint, global_position: QtCore.QPoint
     ) -> None:
-        self.picker_position = self.mapToScene(position)
-        self.picker.exec(global_position)
+        if self.subgraph is None:
+            self.picker_position = self.mapToScene(position)
+            self.picker.exec(global_position)
+
+    def mouseDoubleClickEvent(self, event: QtGui.QMouseEvent) -> None:
+        item = self.itemAt(event.position().toPoint())
+        if event.button() == QtCore.Qt.MouseButton.LeftButton and isinstance(
+            item, _NodeItem
+        ):
+            self.node_double_clicked.emit(item.identifier)
+            return
+        super().mouseDoubleClickEvent(event)
 
     def mousePressEvent(self, event: QtGui.QMouseEvent) -> None:
         buttons, modifiers = QtCore.Qt.MouseButton, QtCore.Qt.KeyboardModifier
@@ -1529,8 +1696,9 @@ class _GraphView(QtWidgets.QGraphicsView):
                 else QtCore.Qt.CursorShape.ClosedHandCursor
             )
             return
+        editable = self.subgraph is None
         if event.button() == buttons.RightButton and (
-            event.modifiers() & modifiers.ControlModifier
+            editable and event.modifiers() & modifiers.ControlModifier
         ):
             self.cut_points = [self.mapToScene(event.position().toPoint())]
             pen = QtGui.QPen(
@@ -1549,7 +1717,7 @@ class _GraphView(QtWidgets.QGraphicsView):
             self.select_node(node.identifier)
             self.time_clicked.emit(node.identifier)
             return
-        connector = self.connector_at(event.position())
+        connector = self.connector_at(event.position()) if editable else None
         if connector and not connector.is_output and plain:
             self.detached = next(
                 (edge for edge in connector.node.edges if edge.target is connector),
@@ -1710,10 +1878,14 @@ class _GraphView(QtWidgets.QGraphicsView):
             self.start_grab()
         elif key == keys.Key_Delete or (key == keys.Key_X and plain):
             self.delete_selected()
+        elif key == keys.Key_Backspace and self.subgraph is not None:
+            self.subgraph_requested.emit(_parent(self.subgraph))
         else:
             super().keyPressEvent(event)
 
     def delete_selected(self) -> None:
+        if self.subgraph is not None:
+            return
         identifiers, connections = [], []
         for item in self.scene().selectedItems():
             if isinstance(item, _NodeItem):
@@ -1941,6 +2113,8 @@ class _Window(QtWidgets.QMainWindow):
         self.graph_view.node_clicked.connect(
             lambda: self.tabs.setCurrentWidget(self.properties.widget)
         )
+        self.graph_view.node_double_clicked.connect(self.open_subnodes)
+        self.graph_view.subgraph_requested.connect(self.open_subgraph)
         self.graph_view.time_clicked.connect(self.show_node_time)
         self.graph_view.node_requested.connect(
             functools.partial(worker.post, worker.add_node)
@@ -1968,7 +2142,7 @@ class _Window(QtWidgets.QMainWindow):
             functools.partial(worker.post, worker.restart_profiler_report)
         )
         self.memory = MemoryView()
-        self.memory.node_clicked.connect(self.graph_view.select_node)
+        self.memory.node_clicked.connect(self.reveal_node)
         self.preview = OutputView(
             "select what to preview above, or click an output", "Show nothing"
         )
@@ -2381,25 +2555,60 @@ class _Window(QtWidgets.QMainWindow):
         self.recordings = {
             identifier: items
             for identifier, items in self.recordings.items()
-            if identifier is None or identifier in state.nodes
+            if identifier is None or _find_node(state.nodes, identifier)
         }
         self.sources = _view_sources(state)
         for output_view in (self.preview, *self.panel_views.values()):
             output_view.set_sources(self.sources)
         self.show_backdrop_sources()
-        self.graph_view.show_graph(
-            state.nodes, self.new_positions, self.shown_outputs(), self.selected
-        )
+        opened = self.graph_view.subgraph
+        if opened and not getattr(_find_node(state.nodes, opened), "subnodes", None):
+            self.open_subgraph(None)
+        else:
+            self.show_graph()
         self.new_positions = {}
         if not self.fitted:
             self.fitted = True
             QtCore.QTimer.singleShot(0, self.graph_view.fit)
-        if self.selected not in state.nodes:
+        if not _find_node(state.nodes, self.selected):
             self.select(None)
         for view, shown in list(self.shown.items()):
             if shown.source not in self.sources:
                 self.hide_source(view)
         self.preview_first_window()
+
+    def show_graph(self) -> None:
+        opened = self.graph_view.subgraph
+        self.graph_view.show_graph(
+            _subgraph(self.state.nodes, opened) if opened else self.state.nodes,
+            {} if opened else self.new_positions,
+            self.shown_outputs(),
+            self.selected,
+        )
+
+    def open_subgraph(self, identifier: str | None) -> None:
+        """Shows the subnodes of the node, the graph for None."""
+        if identifier == self.graph_view.subgraph:
+            return
+        left = self.graph_view.subgraph
+        shown_before = self.graph_view.open_subgraph(identifier)
+        self.show_graph()
+        if shown_before:
+            self.graph_view.restore_view()
+        else:
+            self.graph_view.fit(_MIN_SCALE)
+        if left and _parent(left) == identifier:
+            self.graph_view.select_node(left)
+
+    def open_subnodes(self, identifier: str) -> None:
+        node = _find_node(self.state.nodes, identifier)
+        if node and node.subnodes:
+            self.open_subgraph(identifier)
+
+    def reveal_node(self, identifier: str) -> None:
+        if _find_node(self.state.nodes, identifier):
+            self.open_subgraph(_parent(identifier))
+            self.graph_view.select_node(identifier)
 
     def shown_outputs(self) -> set[tuple[str, str]]:
         return {
@@ -2413,12 +2622,8 @@ class _Window(QtWidgets.QMainWindow):
         self.select(identifier)
 
     def output_source(self, identifier: str, output: str) -> Source:
-        nodes = self.state.nodes
-        kind = (
-            nodes[identifier].output_kind(output)
-            if identifier in nodes
-            else mg.ConnectorKind.OTHER
-        )
+        node = _find_node(self.state.nodes, identifier)
+        kind = node.output_kind(output) if node else mg.ConnectorKind.OTHER
         return Source(SourceKind.OUTPUT, identifier, output, kind)
 
     def show_node_time(self, identifier: str) -> None:
@@ -2426,14 +2631,21 @@ class _Window(QtWidgets.QMainWindow):
         self.profiler.show_node(identifier)
 
     def show_memory(self, identifier: str, output: str) -> None:
-        self.graph_view.select_node(identifier)
+        self.reveal_node(identifier)
         self.tabs.setCurrentWidget(self.memory)
         self.memory.show_resource(identifier, output)
 
     def node_menu(self, identifier: str, position: QtCore.QPoint) -> None:
-        nodes = self.state.nodes
-        node = nodes[identifier]
+        node = _find_node(self.state.nodes, identifier)
         menu = QtWidgets.QMenu(self)
+        menu.addAction(
+            "Show Subnodes", lambda: self.open_subgraph(identifier)
+        ).setEnabled(bool(node.subnodes))
+        if self.graph_view.subgraph is not None:
+            menu.exec(position)
+            menu.deleteLater()
+            return
+        menu.addSeparator()
         switch = self.enabled_switch(identifier)
         enabled = switch is None or switch.value
         menu.addAction(
@@ -2516,7 +2728,8 @@ class _Window(QtWidgets.QMainWindow):
         self, identifier: str, output: str, position: QtCore.QPoint
     ) -> None:
         source = self.output_source(identifier, output)
-        showable = source.content in _SINK_TYPES
+        # Only their parent connects subnodes
+        showable = source.content in _SINK_TYPES and self.graph_view.subgraph is None
         menu = QtWidgets.QMenu(self)
         for view, label in ((_PREVIEW, "Preview"), (_BACKDROP, "Backdrop")):
             action = menu.addAction(label)
@@ -2863,7 +3076,7 @@ class _Window(QtWidgets.QMainWindow):
             "Graph config (*.json)",
         )
         if path:
-            positions = self.graph_view.positions()
+            positions = self.graph_view.positions(None)
             self.worker.post(self.worker.save, Path(path), positions)
 
     def set_path(self, path: Path | None) -> None:

@@ -170,6 +170,9 @@ class Graph : public std::enable_shared_from_this<Graph> {
 
     NodeConnectors node_get_connectors(const std::string& identifier) const;
 
+    // The nodes of its subgraph, without theirs.
+    std::vector<std::string> node_get_subnodes(const std::string& identifier) const;
+
     // Changes apply once the call returned.
     void node_properties(const std::string& identifier, Properties& props);
 

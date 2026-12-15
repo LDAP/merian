@@ -124,7 +124,25 @@ void bind_nodes(nb::module_& m) {
             [](const NodeByIdentifier& node) {
                 return node.graph_handle()->node_get_connectors(node.identifier).connections;
             },
-            "{input: (node, output)} as edited, also to connectors that are not described.")
+            "{input: (node, output)} as edited, also to connectors that are not described. For a "
+            "subnode also {input: (parent, public input)}.")
+        .def_prop_ro(
+            "public_outputs",
+            [](const NodeByIdentifier& node) {
+                return node.graph_handle()->node_get_connectors(node.identifier).public_outputs;
+            },
+            "{public output: (subnode, output)}.")
+        .def_prop_ro(
+            "subnodes",
+            [](const NodeByIdentifier& node) {
+                nb::dict subnodes;
+                for (const std::string& identifier :
+                     node.graph_handle()->node_get_subnodes(node.identifier)) {
+                    subnodes[identifier.c_str()] = NodeByIdentifier{{node.graph}, identifier};
+                }
+                return subnodes;
+            },
+            "{identifier: Node}, the nodes of its subgraph, without theirs.")
         .def(
             "properties",
             [](const NodeByIdentifier& node, const nb::object& ui) {
