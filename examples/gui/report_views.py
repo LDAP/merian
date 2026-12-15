@@ -108,13 +108,16 @@ class _HistoryPlot(QtWidgets.QWidget):
         self.hovered: int | None = None
         self.setMouseTracking(True)
         self.setMinimumHeight(110)
+        self.set_series([])
 
     def set_series(self, series: list[_Series], capacity: int | None = None) -> None:
         self.capacity = capacity or self.capacity
         self.series = series
+        self.top = self.scale()
+        self.labels = [self.format_value(self.top * step / 4) for step in range(5)]
         self.update()
 
-    def top(self) -> float:
+    def scale(self) -> float:
         values = sorted(
             value
             for entry in self.series
@@ -127,9 +130,6 @@ class _HistoryPlot(QtWidgets.QWidget):
             return _nice_ceiling(values[-1])
         quantile = values[round(_PLOT_QUANTILE * (len(values) - 1))]
         return _nice_ceiling(quantile * _PLOT_HEADROOM)
-
-    def labels(self) -> list[str]:
-        return [self.format_value(self.top() * step / 4) for step in range(5)]
 
     def legend(self) -> list[tuple[QtCore.QPointF, str, _Series]]:
         metrics = self.fontMetrics()
@@ -149,7 +149,7 @@ class _HistoryPlot(QtWidgets.QWidget):
 
     def plot_rect(self) -> QtCore.QRectF:
         metrics = self.fontMetrics()
-        left = max(metrics.horizontalAdvance(label) for label in self.labels())
+        left = max(metrics.horizontalAdvance(label) for label in self.labels)
         legend = self.legend()
         top = (legend[-1][0].y() if legend else 4) + metrics.height() + 4
         return QtCore.QRectF(self.rect()).adjusted(left + 10, top, -8, -6)
@@ -162,8 +162,7 @@ class _HistoryPlot(QtWidgets.QWidget):
         painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         metrics = self.fontMetrics()
         rect = self.plot_rect()
-        top = self.top()
-        for step, label in enumerate(self.labels()):
+        for step, label in enumerate(self.labels):
             y = rect.bottom() - step / 4 * rect.height()
             painter.setPen(QtGui.QColor(THEME["surface_hi"]))
             painter.drawLine(
@@ -178,19 +177,17 @@ class _HistoryPlot(QtWidgets.QWidget):
         painter.setClipRect(rect)
         for entry in self.series:
             path = QtGui.QPainterPath()
-            drawing = False
-            for age, value in enumerate(reversed(entry.values)):
-                if value is None:
-                    drawing = False
-                    continue
-                point = QtCore.QPointF(
-                    self.x_of(rect, age), rect.bottom() - value / top * rect.height()
-                )
-                if drawing:
-                    path.lineTo(point)
-                else:
-                    path.moveTo(point)
-                drawing = True
+            samples = enumerate(reversed(entry.values))
+            for missing, run in itertools.groupby(samples, lambda s: s[1] is None):
+                if not missing:
+                    points = [
+                        QtCore.QPointF(
+                            self.x_of(rect, age),
+                            rect.bottom() - value / self.top * rect.height(),
+                        )
+                        for age, value in run
+                    ]
+                    path.addPolygon(QtGui.QPolygonF(points))
             painter.setPen(
                 QtGui.QPen(
                     QtGui.QColor(entry.color),
@@ -419,10 +416,9 @@ class ProfilerView(QtWidgets.QWidget):
         header = self.tree.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Stretch)
+        # ResizeToContents would measure all rows at each change of an item
         for column in range(1, 5):
-            header.setSectionResizeMode(
-                column, QtWidgets.QHeaderView.ResizeMode.ResizeToContents
-            )
+            header.setSectionResizeMode(column, QtWidgets.QHeaderView.ResizeMode.Fixed)
         for column, color in (
             (1, THEME["accent"]),
             (2, None),
@@ -602,6 +598,8 @@ class ProfilerView(QtWidgets.QWidget):
         for path in sorted(self.items.keys() - seen, key=len, reverse=True):
             item = self.items.pop(path)
             (item.parent() or self.tree.invisibleRootItem()).removeChild(item)
+        for column in range(1, 5):
+            self.tree.resizeColumnToContents(column)
 
 
 # Memory
