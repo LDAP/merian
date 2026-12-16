@@ -20,7 +20,8 @@ Double-click a node that is drawn as a stack to see its subnodes; the path at th
 Backspace lead back. Its parent connects them, so they cannot be edited.
 
 The graph navigates like Blender's node editor: the middle button pans, with Ctrl it
-zooms, the wheel and a pinch zoom, Shift+wheel and two fingers pan, Home shows all nodes.
+zooms, the wheel and a pinch zoom, Ctrl+wheel and Shift+wheel pan sideways and up and
+down, two fingers pan, Home shows all nodes.
 Right-click a node for its menu. Shift+A adds a
 node, G moves the selected ones, X deletes, Ctrl+right-drag cuts connections, Shift+click
 adds to the selection.
@@ -1967,17 +1968,22 @@ class _GraphView(QtWidgets.QGraphicsView):
         modifiers = QtCore.Qt.KeyboardModifier
         delta = event.angleDelta()
         steps = delta.y() or delta.x()
-        # Windows turns a pinch into Ctrl and the wheel
-        if event.modifiers() & modifiers.ControlModifier:
-            self.zoom(1.0015**steps, event.position())
-        elif _from_touchpad(event):
+        control = bool(event.modifiers() & modifiers.ControlModifier)
+        if _from_touchpad(event):
+            # Windows turns a pinch into Ctrl and the wheel
+            if control:
+                self.zoom(1.0015**steps, event.position())
+                return
             pixels = event.pixelDelta()
             self.pan(
                 QtCore.QPointF(pixels)
                 if not pixels.isNull()
                 else QtCore.QPointF(delta) / 2
             )
-        elif not delta.y() or event.modifiers() & modifiers.ShiftModifier:
+        # As in Blender
+        elif event.modifiers() & modifiers.ShiftModifier:
+            self.pan(QtCore.QPointF(0, steps / 2))
+        elif control or not delta.y():
             self.pan(QtCore.QPointF(steps / 2, 0))
         else:
             self.zoom(1.0015**steps, event.position())
