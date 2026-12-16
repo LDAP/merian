@@ -159,18 +159,19 @@ _CONNECTOR_RADIUS = 5
 _CORNER_RADIUS = 8
 _GRID_SPACING = 24
 _HEADER_HEIGHT = 28
-_LAYER_SPACING = 80
+_LAYER_SPACING = 40
 _MAX_SCALE = 4.0
 _MIN_FIT_SCALE = 0.8
 _MIN_SCALE = 0.1
-_NODE_SPACING = 30
+# Leaves room for the time chip above a node
+_NODE_SPACING = _CHIP_HEIGHT + _CHIP_GAP + 4
 _ROW_HEIGHT = 20
 _SHADOW = ((5, 22), (2, 34))
 _SHADOW_OFFSET = 3
 # Of the node drawn behind one with subnodes
 _STACK_OFFSET = 5
-# The center of the first connector row
-_TITLE_HEIGHT = 44
+# From the header to the center of the first connector row
+_FIRST_ROW_OFFSET = 16
 _WORLD = QtCore.QRectF(-1e5, -1e5, 2e5, 2e5)
 _WIDEST_TIME = "88.88 µs"
 
@@ -1035,7 +1036,7 @@ class _Connector(QtWidgets.QGraphicsEllipseItem):
         node: "_NodeItem",
         name: str,
         is_output: bool,
-        row: int,
+        y: float,
         optional: bool,
         described: bool,
         kind: mg.ConnectorKind,
@@ -1049,9 +1050,7 @@ class _Connector(QtWidgets.QGraphicsEllipseItem):
         )
         self.node, self.name, self.is_output = node, name, is_output
         self.optional, self.described, self.kind = optional, described, kind
-        self.setPos(
-            node.rect().width() if is_output else 0, _TITLE_HEIGHT + _ROW_HEIGHT * row
-        )
+        self.setPos(node.rect().width() if is_output else 0, y)
         self.set_shown(False)
         label = QtWidgets.QGraphicsSimpleTextItem(name, self)
         label.setBrush(QtGui.QColor(THEME["text"] if described else _UNDESCRIBED_COLOR))
@@ -1089,16 +1088,27 @@ class _NodeItem(QtWidgets.QGraphicsRectItem):
         self.boundary = not node.node_type
         self.name = identifier.rpartition(":")[2].removeprefix(".")
         self.has_subnodes = bool(node.subnodes)
-        self.identifier_width = _text_width(self.name, bold=True)
-        connector_width = (
-            max((_text_width(connector[0]) for connector in inputs), default=0)
-            + max((_text_width(connector[0]) for connector in outputs), default=0)
-            + 8 * _CONNECTOR_RADIUS
+        # The type in a second line
+        self.header_height = _HEADER_HEIGHT + (
+            _font_metrics(False).height() if node.node_type else 0
         )
-        title_width = self.identifier_width + _text_width(f"  {node.node_type}")
+        widest_input = max((_text_width(c[0]) for c in inputs), default=0)
+        widest_output = max((_text_width(c[0]) for c in outputs), default=0)
+        # Few outputs go in rows below the inputs
+        stacked = max(len(inputs), len(outputs)) <= 2
+        connector_width = (
+            max(widest_input, widest_output)
+            if stacked
+            else widest_input + widest_output
+        ) + 8 * _CONNECTOR_RADIUS
+        title_width = max(
+            _text_width(self.name, bold=True), _text_width(node.node_type)
+        )
         width = max(title_width + 5 * _CONNECTOR_RADIUS, connector_width)
-        rows = max(len(inputs), len(outputs), 1)
-        height = _TITLE_HEIGHT + _ROW_HEIGHT * (rows - 1) + _ROW_HEIGHT // 2 + 6
+        first_output_row = len(inputs) if stacked else 0
+        rows = max(len(inputs), first_output_row + len(outputs), 1)
+        first_row_y = self.header_height + _FIRST_ROW_OFFSET
+        height = first_row_y + _ROW_HEIGHT * (rows - 1) + _ROW_HEIGHT // 2 + 6
         super().__init__(0, 0, width, height)
         self.identifier, self.node_type = identifier, node.node_type
         # GPU time and share of the total
@@ -1119,11 +1129,27 @@ class _NodeItem(QtWidgets.QGraphicsRectItem):
         if node.inactive_reason:
             self.setToolTip(node.inactive_reason)
         self.inputs = {
-            name: _Connector(self, name, False, row, optional, described, kind)
+            name: _Connector(
+                self,
+                name,
+                False,
+                first_row_y + _ROW_HEIGHT * row,
+                optional,
+                described,
+                kind,
+            )
             for row, (name, optional, described, kind) in enumerate(inputs)
         }
         self.outputs = {
-            name: _Connector(self, name, True, row, optional, described, kind)
+            name: _Connector(
+                self,
+                name,
+                True,
+                first_row_y + _ROW_HEIGHT * (first_output_row + row),
+                optional,
+                described,
+                kind,
+            )
             for row, (name, optional, described, kind) in enumerate(outputs)
         }
 
@@ -1169,25 +1195,27 @@ class _NodeItem(QtWidgets.QGraphicsRectItem):
         painter.fillPath(body, QtGui.QColor(THEME["surface"]))
         band = QtGui.QPainterPath()
         band.addRect(
-            QtCore.QRectF(rect.left(), rect.top(), rect.width(), _HEADER_HEIGHT)
+            QtCore.QRectF(rect.left(), rect.top(), rect.width(), self.header_height)
         )
         painter.fillPath(body.intersected(band), self.header_color)
 
-        title = QtCore.QRectF(
+        name_height = _font_metrics(True).height()
+        type_height = _font_metrics(False).height() if self.node_type else 0
+        line = QtCore.QRectF(
             2 * _CONNECTOR_RADIUS,
-            0,
+            (self.header_height - name_height - type_height) / 2,
             rect.width() - 4 * _CONNECTOR_RADIUS,
-            _HEADER_HEIGHT,
+            name_height,
         )
         align = QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignVCenter
         painter.setFont(_bold_font())
         painter.setPen(QtGui.QColor(THEME["text"]))
-        painter.drawText(title, align, self.name)
+        painter.drawText(line, align, self.name)
         painter.setFont(QtWidgets.QApplication.font())
         painter.setPen(QtGui.QColor(THEME["text_dim"]))
-        painter.drawText(
-            title.adjusted(self.identifier_width, 0, 0, 0), align, f"  {self.node_type}"
-        )
+        line.translate(0, name_height)
+        line.setHeight(type_height)
+        painter.drawText(line, align, self.node_type)
 
         if self.isSelected():
             border = QtGui.QPen(QtGui.QColor(THEME["accent"]), 2)
