@@ -366,6 +366,21 @@ def _layer_nodes(nodes: dict[str, _NodeInfo]) -> dict[str, int]:
     return layers
 
 
+def _skip_levels(nodes: dict[str, _NodeInfo], layers: dict[str, int]) -> dict[str, int]:
+    """Counts the sources whose connections bypass a node, to place it below them."""
+    spans: dict[str, int] = {}
+    for identifier, node in nodes.items():
+        for input_name, (source, _) in node.connections.items():
+            if node.delay(input_name) == 0 and source in nodes:
+                spans[source] = max(spans.get(source, 0), layers[identifier])
+    return {
+        identifier: sum(
+            layers[source] < layers[identifier] < end for source, end in spans.items()
+        )
+        for identifier in nodes
+    }
+
+
 def _stored_positions(description: mg.Description) -> dict[str, QtCore.QPointF]:
     positions = {}
     for identifier, node in description.to_dict().get("nodes", {}).items():
@@ -1520,37 +1535,54 @@ class _GraphView(QtWidgets.QGraphicsView):
         self, nodes: dict[str, _NodeInfo], positions: dict[str, QtCore.QPointF]
     ) -> None:
         layers = _layer_nodes(nodes)
+        levels = (
+            _skip_levels(nodes, layers)
+            if self.subgraph is not None
+            else dict.fromkeys(nodes, 0)
+        )
         widths = defaultdict(float)
         for identifier, item in self.items_by_identifier.items():
             widths[layers[identifier]] = max(
                 widths[layers[identifier]], item.rect().width()
             )
-        heights = defaultdict(float)
+        cells = defaultdict(float)
         for identifier, item in self.items_by_identifier.items():
-            heights[layers[identifier]] += item.rect().height() + _NODE_SPACING
-        # Subgraphs are long chains, which wrap into rows as wide as the view
+            cells[layers[identifier], levels[identifier]] += (
+                item.rect().height() + _NODE_SPACING
+            )
+        heights = defaultdict(float)
+        for (layer, _), height in cells.items():
+            heights[layer] += height
+        level_y, y = {}, 0.0
+        for level in sorted(set(levels.values())):
+            level_y[level] = y
+            y += max(h for (_, l), h in cells.items() if l == level) + _NODE_SPACING
+        # Chains wrap into rows as wide as the view, which would cut bypassing connections
         row_width = math.inf
-        if self.subgraph is not None and widths:
+        if self.subgraph is not None and widths and len(level_y) == 1:
             area = sum(width + _LAYER_SPACING for width in widths.values())
             area *= max(heights.values()) + _LAYER_SPACING
             view = self.viewport().rect()
             row_width = math.sqrt(area * view.width() / max(view.height(), 1))
-        column_x, column_y = {}, defaultdict(float)
+        column_x, row_y = {}, {}
         x, y, row_height = 0.0, 0.0, 0.0
         for layer in sorted(widths):
             if x and x + widths[layer] > row_width:
                 x, y, row_height = 0.0, y + row_height + _LAYER_SPACING, 0.0
-            column_x[layer], column_y[layer] = x, y
+            column_x[layer], row_y[layer] = x, y
             x += widths[layer] + _LAYER_SPACING
             row_height = max(row_height, heights[layer])
+        cell_y = defaultdict(float)
         for identifier in sorted(nodes, key=lambda i: (layers[i], i)):
             item = self.items_by_identifier[identifier]
             if identifier in positions:
                 item.setPos(positions[identifier])
                 continue
-            layer = layers[identifier]
-            item.setPos(column_x[layer], column_y[layer])
-            column_y[layer] += item.rect().height() + _NODE_SPACING
+            cell = layers[identifier], levels[identifier]
+            item.setPos(
+                column_x[cell[0]], row_y[cell[0]] + level_y[cell[1]] + cell_y[cell]
+            )
+            cell_y[cell] += item.rect().height() + _NODE_SPACING
 
     def fit(self, min_scale: float = _MIN_FIT_SCALE) -> None:
         bounds = QtCore.QRectF()
