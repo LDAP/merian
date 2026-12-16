@@ -1990,14 +1990,12 @@ class _GraphView(QtWidgets.QGraphicsView):
 
 
 def _from_touchpad(event: QtGui.QWheelEvent) -> bool:
-    device = event.pointingDevice()
-    if device is not None and device.type() == QtGui.QInputDevice.DeviceType.TouchPad:
-        return True
+    # Wayland reports mouse wheels as a touchpad with pixel deltas too
     if event.phase() != QtCore.Qt.ScrollPhase.NoScrollPhase:
         return True
     # Mouse wheels turn in notches of 120
     delta = event.angleDelta()
-    return not event.pixelDelta().isNull() or bool(delta.x() % 120 or delta.y() % 120)
+    return bool(delta.x() % 120 or delta.y() % 120)
 
 
 def _pointer(path: list[str]) -> str:
