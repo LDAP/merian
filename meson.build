@@ -128,6 +128,13 @@ flatc = find_program('flatc', required: get_option('denox').disable_auto_if(not 
 denox_enabled = flatbuffers.found() and flatc.found()
 if denox_enabled
     global_args += ['-DMERIAN_DENOX_ENABLED']
+    denox_compiler = subproject('denox', required: false)
+    if denox_compiler.found()
+        add_project_arguments('-DMERIAN_DENOX_EXECUTABLE="@0@"'.format(
+            denox_compiler.get_variable('denox_executable')), language : 'cpp')
+        add_project_arguments('-DMERIAN_DENOX_INSTALLED_EXECUTABLE="@0@"'.format(
+            denox_compiler.get_variable('installed_denox_executable')), language : 'cpp')
+    endif
 endif
 oidn_weights = meson.current_source_dir() / 'subprojects' / 'oidn-weights'
 if get_option('oidn').enabled()

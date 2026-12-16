@@ -1,0 +1,6 @@
+[wrap-git]
+url = https://github.com/kistenklaus/denox.git
+revision = feat/subpixel-upsample-conv
+depth = 1
+
+patch_directory = denox

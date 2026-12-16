@@ -99,6 +99,13 @@ std::string denox_find_executable() {
         executable != nullptr && *executable != '\0') {
         return executable;
     }
+#ifdef MERIAN_DENOX_EXECUTABLE
+    for (const char* executable : {MERIAN_DENOX_EXECUTABLE, MERIAN_DENOX_INSTALLED_EXECUTABLE}) {
+        if (std::filesystem::exists(executable)) {
+            return executable;
+        }
+    }
+#endif
     return subprocess::find_program("denox");
 }
 
@@ -153,10 +160,10 @@ DNXModelHandle denox_compile(const ContextHandle& context,
 
     const std::string executable = denox_find_executable();
     if (executable.empty()) {
-        throw std::runtime_error{fmt::format(
-            "denox not found: install it from https://github.com/kistenklaus/denox and add it to "
-            "PATH or set {}",
-            ENV_EXECUTABLE)};
+        throw std::runtime_error{
+            fmt::format("denox not found: build merian with CMake available, add denox "
+                        "(https://github.com/kistenklaus/denox) to PATH or set {}",
+                        ENV_EXECUTABLE)};
     }
 
     // the driver decides which shaders are the fastest
