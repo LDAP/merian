@@ -1142,12 +1142,15 @@ class QtProperties:
         panel = QtWidgets.QVBoxLayout(self.widget)
         panel.setContentsMargins(8, 8, 0, 0)
         panel.addWidget(self.search)
-        panel.addWidget(scrolled(content), 1)
+        self.scroll = scrolled(content)
+        panel.addWidget(self.scroll, 1)
         # {key: value} not yet handed to a recorder, and those handed but not shown back
         self.changes: dict[tuple, object] = {}
         self.sent: dict[tuple, object] = {}
         self.expanded: dict[tuple, bool] = {}
         self.tabs: dict[tuple, tuple] = {}
+        # Children to scroll to when a recording shows one of them
+        self.revealed: set[tuple] = set()
 
     def recorder(self) -> Recorder:
         self.sent |= self.changes
@@ -1170,6 +1173,7 @@ class QtProperties:
         self.changes.clear()
         self.sent.clear()
         self.tabs.clear()
+        self.revealed.clear()
 
     def commit(self, key: tuple) -> Callable[[object], None]:
         def set_change(value: object) -> None:
@@ -1180,11 +1184,23 @@ class QtProperties:
 
     def toggle(self, path: tuple, expanded: bool) -> None:
         self.expanded[path] = expanded
+        self.revealed.clear()
         self.edited()
 
     def select_tab(self, path: tuple, tab: tuple) -> None:
         self.tabs[path] = tab
+        self.revealed.clear()
         self.edited()
+
+    def reveal(self, *paths: tuple) -> None:
+        """Expands the children and scrolls to the first one a recording shows."""
+        self.expanded |= dict.fromkeys(paths, True)
+        self.revealed = set(paths)
+        self.edited()
+
+    def scroll_to(self, widget: QtWidgets.QWidget) -> None:
+        top = widget.mapTo(self.scroll.widget(), QtCore.QPoint()).y()
+        self.scroll.verticalScrollBar().setValue(top)
 
     def show(self, items: list[_Item], consumed: bool) -> None:
         """Renders a recording; consumed: its recorder took all changes sent so far."""
@@ -1237,6 +1253,10 @@ class QtProperties:
             return child
         child.set_label(_display(item.label))
         child.set_expanded(self.expanded.get(item.key, opened))
+        if opened and item.key in self.revealed:
+            self.revealed.clear()
+            # once laid out
+            QtCore.QTimer.singleShot(0, functools.partial(self.scroll_to, child))
         return child.section if opened else None
 
     def show_row(self, container: _Section | _Tabs, item: _Item) -> None:

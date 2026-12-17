@@ -8,13 +8,13 @@ which take the input of their view.
 
 Right-click adds a node. Drag from an output to an input to connect them; pull a
 connection off its input to move or remove it. Click a node for its properties and its
-time for the profiler. Click an output to preview it, left of the graph and properties;
-right-click it to show it as the backdrop of the graph or in a panel next to the graph,
-or where its memory is. The header of each view, and View > Backdrop for the backdrop,
-select what it shows. Delete removes the selected
-nodes and connections. Hollow inputs are optional; grey connectors and dashed
-connections were connected but are not described by their node now. Positions are
-stored in the saved config.
+time for the profiler. Click an output to preview it, left of the graph, and for its
+properties; an input or a connection for theirs. Right-click an output to show it as
+the backdrop of the graph or in a panel next to the graph, or where its memory is.
+The header of each view, and View > Backdrop for the backdrop, select what it shows.
+Delete removes the selected nodes and connections. Hollow inputs are optional; grey
+connectors and dashed connections were connected but are not described by their node
+now. Positions are stored in the saved config.
 
 Double-click a node that is drawn as a stack to see its subnodes; the path at the top and
 Backspace lead back. Its parent connects them, so they cannot be edited.
@@ -1293,6 +1293,7 @@ class _Edge(QtWidgets.QGraphicsPathItem):
     def __init__(self, source: _Connector, target: _Connector):
         super().__init__()
         self.source, self.target = source, target
+        self.hit_area = QtGui.QPainterPath()
         described = source.described and target.described
         color = QtGui.QColor(
             _OUTPUT_COLORS[source.kind] if described else _UNDESCRIBED_COLOR
@@ -1317,6 +1318,12 @@ class _Edge(QtWidgets.QGraphicsPathItem):
             self.target.name,
         )
 
+    def shape(self) -> QtGui.QPainterPath:
+        return self.hit_area
+
+    def boundingRect(self) -> QtCore.QRectF:
+        return self.hit_area.boundingRect()
+
     def paint(self, painter: QtGui.QPainter, _option, _widget=None) -> None:
         pen = QtGui.QPen(self.pen())
         if self.isSelected():
@@ -1331,6 +1338,9 @@ class _Edge(QtWidgets.QGraphicsPathItem):
         bend = QtCore.QPointF(max(abs(end.x() - start.x()) / 2, 40), 0)
         path = QtGui.QPainterPath(start)
         path.cubicTo(start + bend, end - bend, end)
+        stroker = QtGui.QPainterPathStroker()
+        stroker.setWidth(8)
+        self.hit_area = stroker.createStroke(path)
         self.setPath(path)
 
 
@@ -1404,6 +1414,8 @@ class _GraphView(QtWidgets.QGraphicsView):
     connection_moved = QtCore.Signal(object, str, str, str, str)
     # node, output
     output_clicked = QtCore.Signal(str, str)
+    # node, connector, whether it is an output; a connection by its output, else its input
+    connector_clicked = QtCore.Signal(str, str, bool)
     # node, output, global position
     output_menu_requested = QtCore.Signal(str, str, object)
     # node, global position
@@ -1448,6 +1460,10 @@ class _GraphView(QtWidgets.QGraphicsView):
         self.drag_start = QtCore.QPointF()
         # The node a left press landed on, and where it was
         self.pressed: tuple[_NodeItem, QtCore.QPointF] | None = None
+        # A connector or connection plainly pressed without dragging a connection, and
+        # where the connector's node was
+        self.pressed_connector: _Connector | _Edge | None = None
+        self.pressed_connector_node = QtCore.QPointF()
         self.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         self.setBackgroundBrush(QtGui.QColor(THEME["canvas"]))
         self.setDragMode(self.DragMode.RubberBandDrag)
@@ -1729,6 +1745,17 @@ class _GraphView(QtWidgets.QGraphicsView):
             item.setSelected(True)
             self.ensureVisible(item)
 
+    def emit_connector_clicked(
+        self, connector: _Connector, select: bool = True
+    ) -> None:
+        if connector.node.boundary:
+            return
+        if select:
+            self.select_node(connector.node.identifier)
+        self.connector_clicked.emit(
+            connector.node.identifier, connector.name, connector.is_output
+        )
+
     def connector_at(self, position: QtCore.QPointF) -> _Connector | None:
         item = self.itemAt(position.toPoint())
         if item is not None and isinstance(item.parentItem(), _Connector):
@@ -1828,6 +1855,13 @@ class _GraphView(QtWidgets.QGraphicsView):
         item = self.itemAt(event.position().toPoint())
         if isinstance(item, _NodeItem):
             self.pressed = (item, item.pos())
+        self.pressed_connector = None
+        if plain:
+            self.pressed_connector = (
+                item if isinstance(item, _Edge) else self.connector_at(event.position())
+            )
+        if isinstance(self.pressed_connector, _Connector):
+            self.pressed_connector_node = self.pressed_connector.node.pos()
         super().mousePressEvent(event)
 
     def chip_at(self, position: QtCore.QPointF) -> _NodeItem | None:
@@ -1881,8 +1915,21 @@ class _GraphView(QtWidgets.QGraphicsView):
             return
         if not self.drag_line:
             pressed, self.pressed = self.pressed, None
+            clicked, self.pressed_connector = self.pressed_connector, None
             super().mouseReleaseEvent(_shift_as_control(event))
-            if pressed and event.button() == buttons.LeftButton:
+            if event.button() != buttons.LeftButton:
+                return
+            if isinstance(clicked, _Edge):
+                if self.itemAt(event.position().toPoint()) is clicked:
+                    # keeps the connection selected
+                    source = clicked.source
+                    self.emit_connector_clicked(
+                        clicked.target if source.node.boundary else source, select=False
+                    )
+            elif clicked:
+                if clicked.node.pos() == self.pressed_connector_node:
+                    self.emit_connector_clicked(clicked)
+            elif pressed:
                 node, position = pressed
                 if node.pos() == position and node.isSelected():
                     self.node_clicked.emit(node.identifier)
@@ -1901,8 +1948,11 @@ class _GraphView(QtWidgets.QGraphicsView):
             )
         ):
             detached.show()
+            if distance < QtWidgets.QApplication.startDragDistance():
+                self.emit_connector_clicked(detached.target)
         elif target is source and not detached:
             self.output_clicked.emit(source.node.identifier, source.name)
+            self.emit_connector_clicked(source)
         elif target and not target.is_output:
             new = (
                 source.node.identifier,
@@ -2205,6 +2255,7 @@ class _Window(QtWidgets.QMainWindow):
             functools.partial(worker.post, worker.delete)
         )
         self.graph_view.node_selected.connect(self.select)
+        self.graph_view.connector_clicked.connect(self.show_connector)
         self.graph_view.node_clicked.connect(
             lambda: self.tabs.setCurrentWidget(self.properties.widget)
         )
@@ -3101,6 +3152,26 @@ class _Window(QtWidgets.QMainWindow):
             if identifier in self.recordings:
                 self.properties.show(self.recordings[identifier], consumed=False)
             self.request_properties()
+
+    def show_connector(self, identifier: str, name: str, is_output: bool) -> None:
+        """Opens the node's properties on the connector's section."""
+        self.select(identifier)
+        root = ("child", identifier, 0)
+        sections = (root, ("child", "sections", 0))
+        tab = (*sections, ("child", "outputs" if is_output else "inputs", 0))
+        self.properties.select_tab(sections, tab)
+        node = _find_node(self.state.nodes, identifier)
+        if is_output and node and name in node.public_outputs:
+            candidates = [(*tab, ("child", f"{name} (public)", 0))]
+        elif is_output:
+            section = (*tab, ("child", name, 0))
+            candidates = [section, (*section, ("child", "connector", 0))]
+        else:
+            candidates = [
+                (*tab, ("child", label, 0)) for label in (name, f"{name} (public)")
+            ]
+        self.properties.reveal(*candidates)
+        self.tabs.setCurrentWidget(self.properties.widget)
 
     def schedule_properties(self) -> None:
         if not self.properties_scheduled:
