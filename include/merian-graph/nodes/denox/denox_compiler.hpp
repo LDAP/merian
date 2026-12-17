@@ -17,7 +17,7 @@ enum class DenoxTuning : uint8_t {
 // Returns true if it changed.
 bool config_denox_tuning(Properties& config, DenoxTuning& tuning);
 
-// The denox executable: $MERIAN_DENOX, else from PATH. Empty if there is none.
+// Looks up $MERIAN_DENOX, the bundled executables, then PATH. Returns empty if none are found.
 std::string denox_find_executable();
 
 // Compiles an ONNX model for the device, or loads it from the cache in the user's cache directory.
