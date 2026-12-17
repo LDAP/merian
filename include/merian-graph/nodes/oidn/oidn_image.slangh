@@ -1,5 +1,22 @@
-#include "merian-graph/nodes/denox/tensor_layout.slangh"
 #include "merian-graph/nodes/oidn/exposure.slangh"
+
+[vk::constant_id(0)]
+const int workgroup_size_x = 1;
+[vk::constant_id(1)]
+const int workgroup_size_y = 1;
+
+// A half precision HWC tensor
+struct TensorLayout {
+    uint width;
+    uint height;
+    uint channels;
+    // of the first element
+    uint offset;
+
+    uint index(const uint2 pixel) {
+        return offset + channels * (pixel.y * width + pixel.x);
+    }
+};
 
 StructuredBuffer<int> in_luminance;
 

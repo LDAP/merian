@@ -88,7 +88,7 @@ class UNetBuilder {
 
     // Pads to a multiple of 16, which the levels of the network need.
     std::string input(const std::string& first_layer) {
-        onnx.add_input("input", weight(first_layer).shape[1]);
+        onnx.add_input(OIDN_INPUT, weight(first_layer).shape[1]);
         onnx.add_initializer("alignment", 16);
         onnx.add_initializer("negative", -1);
         onnx.add_initializer("flat", std::vector<int64_t>{-1});
@@ -97,7 +97,7 @@ class UNetBuilder {
         std::vector<std::string> pads(6, "zero");
         for (const auto& [axis, name] : AXES) {
             onnx.add_initializer(name + "_axis", std::vector<int64_t>{axis});
-            onnx.add_node("Shape", {"input"}, name,
+            onnx.add_node("Shape", {OIDN_INPUT}, name,
                           {Attribute::integer("start", axis), Attribute::integer("end", axis + 1)});
             onnx.add_node("Squeeze", {name}, name + "_scalar");
             onnx.add_node("Mod", {name + "_scalar", "alignment"}, name + "_remainder");
@@ -108,7 +108,7 @@ class UNetBuilder {
             pads.push_back(name + "_pad_flat");
         }
         onnx.add_node("Concat", pads, "pads", {Attribute::integer("axis", 0)});
-        onnx.add_node("Pad", {"input", "pads"}, "padded", {Attribute::text("mode", "edge")});
+        onnx.add_node("Pad", {OIDN_INPUT, "pads"}, "padded", {Attribute::text("mode", "edge")});
 
         const std::array<float, 4> scales = {1.f, 1.f, 2.f, 2.f};
         onnx.add_initializer("upsample_scales", ONNXWriter::DataType::Float32, {4},
@@ -155,9 +155,9 @@ class UNetBuilder {
 
     // Removes the padding.
     void output(std::string source, const std::string& last_layer) {
-        onnx.add_output("output", weight(last_layer).shape[0]);
+        onnx.add_output(OIDN_OUTPUT, weight(last_layer).shape[0]);
         for (const auto& [axis, name] : AXES) {
-            const std::string result = axis == AXES.back().first ? "output" : name + "_cropped";
+            const std::string result = axis == AXES.back().first ? OIDN_OUTPUT : name + "_cropped";
             onnx.add_node("Slice", {source, "zero", name, name + "_axis", "one"}, result);
             source = result;
         }

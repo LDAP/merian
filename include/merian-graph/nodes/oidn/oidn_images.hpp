@@ -1,12 +1,12 @@
 #pragma once
 
+#include "merian-graph/connectors/buffer/tensor_in.hpp"
+#include "merian-graph/connectors/buffer/tensor_out.hpp"
 #include "merian-graph/connectors/buffer/vk_buffer_in.hpp"
-#include "merian-graph/connectors/buffer/vk_buffer_out_managed.hpp"
 #include "merian-graph/connectors/image/vk_image_in_sampled.hpp"
 #include "merian-graph/connectors/image/vk_image_out_managed.hpp"
 #include "merian-graph/graph/node.hpp"
 #include "merian-graph/nodes/compute_node/compute_kernel.hpp"
-#include "merian-graph/nodes/denox/denox_images.hpp"
 #include "merian-graph/objects/gbuffer_object.hpp"
 
 #include <optional>
@@ -18,9 +18,6 @@ class OIDNImages : public Node {
   protected:
     static constexpr uint32_t LOCAL_SIZE = 16;
 
-  public:
-    void set_network(const DenoxNetworkHandle& network);
-
   protected:
     void create_kernel(const NodeIOLayout& io_layout,
                        const NodeIO& io,
@@ -28,8 +25,14 @@ class OIDNImages : public Node {
 
     void dispatch(const NodeIO& io, const NodeProcessInfo& info, Submission& submission);
 
-    DenoxNetworkHandle network;
-    DenoxTensorLayout layout;
+    // as the shaders index the tensor, in elements
+    struct Layout {
+        uint32_t width = 0;
+        uint32_t height = 0;
+        uint32_t channels = 0;
+        uint32_t offset = 0;
+    };
+    Layout layout;
 
     const VkBufferInHandle con_luminance = VkBufferIn::create();
 
@@ -59,7 +62,7 @@ class OIDNEncode : public OIDNImages {
     const GBufferInHandle con_gbuffer =
         GBufferIn::create({{{GBufferField::Albedo}}, {{GBufferField::Normal}}});
 
-    ManagedVkBufferOutHandle con_tensor;
+    TensorOutHandle con_tensor;
 };
 
 class OIDNDecode : public OIDNImages {
@@ -79,7 +82,7 @@ class OIDNDecode : public OIDNImages {
     process(const NodeIO& io, const NodeProcessInfo& info, Submission& submission) override;
 
   private:
-    const VkBufferInHandle con_tensor = VkBufferIn::create();
+    const TensorInHandle con_tensor = TensorIn::create();
 
     ManagedVkImageOutHandle con_out;
 };

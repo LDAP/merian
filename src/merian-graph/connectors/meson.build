@@ -1,6 +1,9 @@
 merian_graph_src += files(
     'any_in.cpp',
     'any_out.cpp',
+    'buffer/tensor_in.cpp',
+    'buffer/tensor_info.cpp',
+    'buffer/tensor_out.cpp',
     'buffer/vk_buffer_in.cpp',
     'buffer/vk_buffer_out.cpp',
     'buffer/vk_buffer_out_managed.cpp',

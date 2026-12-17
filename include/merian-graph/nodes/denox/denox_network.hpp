@@ -1,5 +1,6 @@
 #pragma once
 
+#include "merian-graph/connectors/buffer/tensor_out.hpp"
 #include "merian-graph/graph/subgraph.hpp"
 #include "merian-graph/nodes/denox/dnx_model.hpp"
 #include "merian/vk/command/submission.hpp"
@@ -15,6 +16,7 @@
 namespace merian {
 
 class DenoxDispatch;
+class DenoxInputs;
 class DenoxNetwork;
 using DenoxNetworkHandle = std::shared_ptr<DenoxNetwork>;
 
@@ -31,6 +33,8 @@ class DenoxNetwork {
         bool writes;
         // outputs the buffer instead of writing the one it receives
         bool creates;
+        // of the tensors it binds in the buffer
+        std::vector<std::string> tensors;
         // where the received buffer comes from: a dispatch, or an input if it is none
         uint32_t source_dispatch = DNXModel::NONE;
         uint32_t source_input = DNXModel::NONE;
@@ -41,13 +45,12 @@ class DenoxNetwork {
     // What the shaders denox generates may require.
     static DeviceSupportInfo query_device_support(const DeviceSupportQueryInfo& query_info);
 
-    // Adds the dispatches. Takes the outputs ("child.connector") that provide the buffers of the
-    // network's inputs and returns those that carry its outputs.
+    // Adds the dispatches. Takes the outputs ("child.connector") that provide the network's
+    // inputs and returns those that carry its outputs.
     std::vector<std::string> add_to(Subgraph& subgraph,
                                     const std::vector<std::string>& inputs) const;
 
-    // In the order of the network's inputs, before the dispatches describe their outputs. Throws
-    // node_error if the network does not support them.
+    // In the order of the network's inputs. Throws node_error if the network does not support them.
     void set_input_extents(const std::vector<vk::Extent2D>& extents);
 
     // --- valid once the extents are set ---
@@ -57,8 +60,12 @@ class DenoxNetwork {
     // Throws node_error if it is negative.
     vk::DeviceSize get_size(const DNXModel::Size& size) const;
 
-    // Of the buffer the tensor is in.
-    vk::BufferCreateInfo get_buffer_create_info(const uint32_t tensor) const;
+    vk::BufferCreateInfo get_buffer_create_info(const uint32_t buffer) const;
+
+    // Those the buffer holds, without weights.
+    std::vector<TensorInfo> get_buffer_tensors(const uint32_t buffer) const;
+
+    TensorInfo get_tensor_info(const DNXModel::Tensor& tensor) const;
 
     // --------------------------------------
 
@@ -72,6 +79,11 @@ class DenoxNetwork {
 
     const DNXModel::Tensor& get_output(const uint32_t index) const {
         return model->get_tensors()[model->get_outputs().at(index)];
+    }
+
+    // Of the connector that receives the input.
+    const std::string& get_input_name(const uint32_t index) const {
+        return input_names.at(index);
     }
 
     const std::vector<BufferUse>& get_buffer_uses(const uint32_t dispatch) const {
@@ -91,7 +103,9 @@ class DenoxNetwork {
 
     // per dispatch
     std::vector<std::vector<BufferUse>> buffer_uses;
+    std::shared_ptr<DenoxInputs> inputs;
     std::vector<std::shared_ptr<DenoxDispatch>> dispatches;
+    std::vector<std::string> input_names;
     // per output of the network
     std::vector<std::string> outputs;
 

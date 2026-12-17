@@ -2,15 +2,18 @@
 
 #include "merian-graph/graph/node.hpp"
 #include "merian-graph/nodes/denox/denox_compiler.hpp"
-#include "merian-graph/nodes/denox/denox_images.hpp"
 #include "merian-graph/nodes/denox/denox_network.hpp"
+
+#include <functional>
 
 namespace merian {
 
-// Runs a neural network on images with up to 4 channels. Its inputs and outputs are named like the
-// network's.
+// Runs a neural network on tensors. Its inputs and outputs are named like the network's, the
+// received tensors set the input extents.
 class DenoxNode : public Node {
   public:
+    using LoadONNX = std::function<std::string(const ContextHandle& context)>;
+
     DeviceSupportInfo query_device_support(const DeviceSupportQueryInfo& query_info) override;
 
     void initialize(const ContextHandle& context,
@@ -20,14 +23,21 @@ class DenoxNode : public Node {
 
     NodeStatusFlags properties(Properties& config) override;
 
+    // Runs this ONNX instead of the file in its properties.
+    void set_onnx(const std::string& name, const LoadONNX& load);
+
+    void set_tuning(const DenoxTuning tuning);
+
   private:
+    DenoxNetworkHandle load_network() const;
+
     ContextHandle context;
 
     std::string config_path;
     DenoxTuning tuning = DenoxTuning::Quick;
-
-    const std::shared_ptr<DenoxInputImages> input_images = std::make_shared<DenoxInputImages>();
-    const std::shared_ptr<DenoxOutputImages> output_images = std::make_shared<DenoxOutputImages>();
+    // set by set_onnx
+    std::string onnx_name;
+    LoadONNX load_onnx;
 
     // null until loaded
     DenoxNetworkHandle network;

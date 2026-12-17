@@ -12,6 +12,7 @@
 #include "merian-graph/nodes/color_image/color_output.hpp"
 #include "merian-graph/nodes/denox/denox.hpp"
 #include "merian-graph/nodes/denox/denox_dispatch.hpp"
+#include "merian-graph/nodes/denox/denox_inputs.hpp"
 #include "merian-graph/nodes/dlss/dlss_node.hpp"
 #include "merian-graph/nodes/error_plot/error_plot.hpp"
 #include "merian-graph/nodes/exposure/exposure.hpp"
@@ -80,11 +81,11 @@ NodeRegistry::NodeRegistry() {
     register_node_type<Bloom>("Bloom", "Glare around bright light sources, energy conserving.");
     register_node_type<ColorImage>("Color",
                                    "Outputs a image filled cleared with the selected color.");
-    register_node_type<DenoxNode>("Denox",
-                                  "Runs a neural network (ONNX), compiled for the GPU by denox.");
+    register_node_type<DenoxNode>(
+        "Denox", "Runs a neural network (ONNX) on tensors, compiled for the GPU by denox.");
     register_node_type<DenoxDispatch>("Denox Dispatch", "One dispatch of a neural network.", false);
-    register_node_type<DenoxInputImages>("Denox Input", "Converts images to tensors.", false);
-    register_node_type<DenoxOutputImages>("Denox Output", "Converts tensors to images.", false);
+    register_node_type<DenoxInputs>("Denox Inputs", "Receives the inputs of a neural network.",
+                                    false);
     register_node_type<OIDN>("OIDN", "Denoises with the neural networks of Open Image Denoise.");
     register_node_type<OIDNExposure>("OIDN Exposure", "Measures the exposure for OIDN.", false);
     register_node_type<OIDNEncode>("OIDN Encode", "Converts images to the input of OIDN.", false);

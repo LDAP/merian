@@ -157,7 +157,7 @@ loads with `Graph::from_description`; its JSON form is what `examples/graph_run.
 | `TAA` | `TAA` | Temporal anti-aliasing |
 | `SVGF` | `Denoiser (SVGF)` | Spatiotemporal variance-guided filtering |
 | `OIDN` | `OIDN` | Open Image Denoise, compiled by denox |
-| `DenoxNode` | `Denox` | Runs a neural network (ONNX), compiled by [denox](https://github.com/kistenklaus/denox) |
+| `DenoxNode` | `Denox` | Runs a neural network (ONNX) on tensors, compiled by [denox](https://github.com/kistenklaus/denox) |
 | `DLSSNode` | `DLSS` | NVIDIA DLSS super resolution and ray reconstruction |
 | `Accumulate` | `Accumulate` | Temporal accumulation |
 | `GBufferRTNode` | `GBuffer (Raytraced)` | G-buffer via ray tracing |

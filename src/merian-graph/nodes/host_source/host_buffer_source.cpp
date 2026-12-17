@@ -13,8 +13,12 @@ void HostBufferSource::initialize(const ContextHandle& context,
 
 std::vector<OutputConnectorDescriptor>
 HostBufferSource::describe_outputs([[maybe_unused]] const NodeIOLayout& io_layout) {
-    create_output(
-        [&] { con_out = ManagedVkBufferOut::create(vk::BufferCreateInfo{{}, size, {}}); });
+    create_output([&] {
+        con_out = tensor ? TensorOut::create({*tensor},
+                                             vk::BufferCreateInfo{
+                                                 {}, size, vk::BufferUsageFlagBits::eStorageBuffer})
+                         : ManagedVkBufferOut::create(vk::BufferCreateInfo{{}, size, {}});
+    });
     return {{.name = "out",
              .connector = con_out,
              .access = ConnectorAccess::transfer_dst,
@@ -24,8 +28,20 @@ HostBufferSource::describe_outputs([[maybe_unused]] const NodeIOLayout& io_layou
 void HostBufferSource::upload(const vk::DeviceSize size,
                               const std::function<void(void* data)>& fill) {
     stage_upload(size, fill, [&] {
-        const bool changed = size != this->size;
+        const bool changed = size != this->size || tensor;
         this->size = size;
+        tensor.reset();
+        return changed;
+    });
+}
+
+void HostBufferSource::upload(const TensorInfo& tensor,
+                              const std::function<void(void* data)>& fill) {
+    const vk::DeviceSize size = tensor.offset + tensor.get_size();
+    stage_upload(size, fill, [&] {
+        const bool changed = size != this->size || tensor != this->tensor;
+        this->size = size;
+        this->tensor = tensor;
         return changed;
     });
 }

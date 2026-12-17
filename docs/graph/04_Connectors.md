@@ -26,6 +26,7 @@ iteration of the graph's period (see Memory in the overview).
 | `VkSampledImageIn` | `create(overwrite_sampler = std::nullopt)` | `const ImageArrayResource&` (`get_image()`, `get_texture()`), bound as a combined image sampler |
 | `VkStorageImageIn` | `create()` | `const ImageArrayResource&`, bound as a storage image |
 | `VkBufferIn` | `create()` | `const BufferArrayResource&` (`get_buffer(index)`) |
+| `TensorIn` | `create(names = {})` | like `VkBufferIn`; receives only `TensorOut`, `io_layout[input]->tensors` describes the buffer; describes the tensors with these names |
 | `PtrIn<T>` | `create()` | `const std::shared_ptr<T>&`; throws `node_error` if not connected (check `io.is_connected`) |
 | `AnyIn` | `create()` | `const std::any&` |
 
@@ -83,6 +84,17 @@ The graph allocates the buffer; see the output declarations for its lifetime.
 ManagedVkBufferOut::create(create_info, array_size = 1)
 
 // In process(): io[buffer_out] -> const BufferArrayResource&
+```
+
+### TensorOut
+
+A `ManagedVkBufferOut` that holds tensors, each a `TensorInfo`: name, format (HWC, CHW, CHWC8),
+scalar type (f16, f32), width, height, channels and the byte offset of its first element.
+
+```cpp
+TensorOut::create(tensors, create_info)
+
+// get_tensor() throws node_error unless the buffer holds exactly one tensor
 ```
 
 ### PtrOut / AnyOut

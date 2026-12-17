@@ -1,6 +1,7 @@
 #include "merian-graph/nodes/oidn/oidn_images.hpp"
 
 #include "merian-graph/graph/errors.hpp"
+#include "merian-graph/nodes/oidn/oidn_weights.hpp"
 #include "merian/vk/pipeline/specialization_info_builder.hpp"
 
 namespace merian {
@@ -10,24 +11,9 @@ namespace {
 constexpr const char* ENCODE_MODULE = "merian-graph/nodes/oidn/oidn_encode.slang";
 constexpr const char* DECODE_MODULE = "merian-graph/nodes/oidn/oidn_decode.slang";
 
-DenoxTensorLayout tensor_layout(const DenoxNetwork& network,
-                                const DNXModel::Tensor& tensor,
-                                const uint32_t channels) {
-    const DenoxTensorLayout layout = DenoxTensorLayout::create(network, tensor);
-    if (layout.channels != channels) {
-        throw graph_errors::node_error{
-            fmt::format("{} has {} channels, expected {}", tensor.name, layout.channels, channels)};
-    }
-    return layout;
-}
-
 } // namespace
 
 // --- OIDNImages ---
-
-void OIDNImages::set_network(const DenoxNetworkHandle& network) {
-    this->network = network;
-}
 
 void OIDNImages::create_kernel(const NodeIOLayout& io_layout,
                                const NodeIO& io,
@@ -68,14 +54,11 @@ std::vector<InputConnectorDescriptor> OIDNEncode::describe_inputs() {
 }
 
 std::vector<OutputConnectorDescriptor> OIDNEncode::describe_outputs(const NodeIOLayout& io_layout) {
-    if (!network) {
-        throw graph_errors::node_error{"no network"};
-    }
     const vk::Extent3D extent = io_layout[con_src]->get_create_info_or_throw().extent;
-    network->set_input_extents({{extent.width, extent.height}});
-    layout = tensor_layout(*network, network->get_input(0), 9);
-    con_tensor = ManagedVkBufferOut::create(
-        network->get_buffer_create_info(network->get_model().get_inputs().front()));
+    const TensorInfo tensor{.width = extent.width, .height = extent.height, .channels = 9};
+    layout = {.width = tensor.width, .height = tensor.height, .channels = tensor.channels};
+    con_tensor = TensorOut::create(
+        {tensor}, {{}, tensor.get_size(), vk::BufferUsageFlagBits::eStorageBuffer});
     return {{.name = "tensor", .connector = con_tensor, .access = ConnectorAccess::compute_write}};
 }
 
@@ -114,12 +97,17 @@ std::vector<InputConnectorDescriptor> OIDNDecode::describe_inputs() {
     };
 }
 
-std::vector<OutputConnectorDescriptor>
-OIDNDecode::describe_outputs([[maybe_unused]] const NodeIOLayout& io_layout) {
-    if (!network) {
-        throw graph_errors::node_error{"no network"};
+std::vector<OutputConnectorDescriptor> OIDNDecode::describe_outputs(const NodeIOLayout& io_layout) {
+    const TensorInfo& tensor = io_layout[con_tensor]->get_tensor(OIDN_OUTPUT);
+    if (tensor.format != TensorFormat::HWC || tensor.type != TensorType::F16 ||
+        tensor.channels != 3) {
+        throw graph_errors::node_error{
+            fmt::format("receives {}, expected f16 HWC with 3 channels", tensor.get_description())};
     }
-    layout = tensor_layout(*network, network->get_output(0), 3);
+    layout = {.width = tensor.width,
+              .height = tensor.height,
+              .channels = tensor.channels,
+              .offset = static_cast<uint32_t>(tensor.offset / sizeof(uint16_t))};
     con_out =
         ManagedVkImageOut::create(vk::Format::eR16G16B16A16Sfloat, layout.width, layout.height);
     return {{.name = "out", .connector = con_out, .access = ConnectorAccess::compute_write}};

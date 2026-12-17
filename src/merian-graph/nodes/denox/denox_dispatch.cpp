@@ -53,7 +53,7 @@ std::vector<InputConnectorDescriptor> DenoxDispatch::describe_inputs() {
     std::vector<InputConnectorDescriptor> inputs;
     con_in.clear();
     for (const DenoxNetwork::BufferUse& use : network->get_buffer_uses(index)) {
-        con_in.push_back(use.creates ? nullptr : VkBufferIn::create());
+        con_in.push_back(use.creates ? nullptr : TensorIn::create(use.tensors));
         if (!use.creates) {
             inputs.push_back({.name = use.name,
                               .connector = con_in.back(),
@@ -77,10 +77,8 @@ DenoxDispatch::describe_outputs([[maybe_unused]] const NodeIOLayout& io_layout) 
     for (const DenoxNetwork::BufferUse& use : network->get_buffer_uses(index)) {
         con_out.push_back(nullptr);
         if (use.creates) {
-            con_out.back() = ManagedVkBufferOut::create(
-                {{},
-                 network->get_size(network->get_model().get_buffer_sizes()[use.buffer]),
-                 vk::BufferUsageFlagBits::eStorageBuffer});
+            con_out.back() = TensorOut::create(network->get_buffer_tensors(use.buffer),
+                                               network->get_buffer_create_info(use.buffer));
             outputs.push_back({.name = use.name,
                                .connector = con_out.back(),
                                .access = ConnectorAccess::compute_write});

@@ -70,16 +70,29 @@ uint32_t integer_size(const dnx::ScalarType type) {
     }
 }
 
-DNXModel::Layout read_layout(const dnx::TensorFormat format) {
+TensorFormat read_format(const dnx::TensorFormat format) {
     switch (format) {
     case dnx::TensorFormat_SSBO_HWC:
-        return DNXModel::Layout::HWC;
-    case dnx::TensorFormat_UNKNOWN:
+        return TensorFormat::HWC;
     case dnx::TensorFormat_SSBO_CHW:
+        return TensorFormat::CHW;
     case dnx::TensorFormat_SSBO_CHWC8:
-        return DNXModel::Layout::Other;
+        return TensorFormat::CHWC8;
     default:
-        throw std::runtime_error{"tensors in images are not supported"};
+        throw std::runtime_error{
+            fmt::format("tensors in {} are not supported", dnx::EnumNameTensorFormat(format))};
+    }
+}
+
+TensorType read_type(const dnx::ScalarType type) {
+    switch (type) {
+    case dnx::ScalarType_F16:
+        return TensorType::F16;
+    case dnx::ScalarType_F32:
+        return TensorType::F32;
+    default:
+        throw std::runtime_error{
+            fmt::format("unsupported tensor type {}", dnx::EnumNameScalarType(type))};
     }
 }
 
@@ -133,18 +146,26 @@ DNXModelHandle DNXModel::create(const BlobHandle& blob) {
         model->buffer_sizes.push_back(size_of(buffer->size_type(), buffer->size()));
     }
 
+    // weights need none
+    std::vector<uint32_t> unformatted;
     for (const dnx::Tensor* entry : required(source.tensors(), "tensors")) {
         Tensor& tensor = model->tensors.emplace_back();
         tensor.buffer = entry->buffer();
         tensor.offset = size_of(entry->offset_type(), entry->offset());
         tensor.size = size_of(entry->size_type(), entry->size());
-        if (const dnx::TensorInfo* info = entry->info()) {
+        const dnx::TensorInfo* info = entry->info();
+        if (info == nullptr || info->format() == dnx::TensorFormat_UNKNOWN) {
+            unformatted.push_back(static_cast<uint32_t>(model->tensors.size() - 1));
+        }
+        if (info != nullptr) {
             if (info->storage() != dnx::TensorStorage_StorageBuffer) {
                 throw std::runtime_error{"tensors in images are not supported"};
             }
             tensor.name = to_string(info->name());
-            tensor.layout = read_layout(info->format());
-            tensor.half = info->type() == dnx::ScalarType_F16;
+            if (info->format() != dnx::TensorFormat_UNKNOWN) {
+                tensor.format = read_format(info->format());
+                tensor.type = read_type(info->type());
+            }
             tensor.width = size_of(info->width_type(), info->width());
             tensor.height = size_of(info->height_type(), info->height());
             tensor.channels = size_of(info->channels_type(), info->channels());
@@ -163,6 +184,11 @@ DNXModelHandle DNXModel::create(const BlobHandle& blob) {
             const auto& data = required(initializer->data(), "weights");
             tensor.data = data.data();
             tensor.data_size = data.size();
+        }
+    }
+    for (const uint32_t index : unformatted) {
+        if (model->tensors[index].data == nullptr) {
+            throw std::runtime_error{fmt::format("tensor {} has no format", index)};
         }
     }
 

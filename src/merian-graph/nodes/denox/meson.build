@@ -2,7 +2,7 @@ merian_graph_src += files(
     'denox.cpp',
     'denox_compiler.cpp',
     'denox_dispatch.cpp',
-    'denox_images.cpp',
+    'denox_inputs.cpp',
     'denox_network.cpp',
     'dnx_model.cpp',
     'onnx.cpp',

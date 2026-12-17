@@ -1,5 +1,6 @@
 #pragma once
 
+#include "merian-graph/connectors/buffer/tensor_info.hpp"
 #include "merian/utils/blob.hpp"
 
 #include <vulkan/vulkan.hpp>
@@ -32,11 +33,6 @@ class DNXModel {
         }
     };
 
-    enum class Layout : uint8_t {
-        HWC,
-        Other,
-    };
-
     // Several tensors may share a buffer.
     struct Tensor {
         std::string name;
@@ -44,8 +40,8 @@ class DNXModel {
         Size offset;
         Size size;
 
-        Layout layout = Layout::Other;
-        bool half = false;
+        TensorFormat format = TensorFormat::HWC;
+        TensorType type = TensorType::F16;
         Size width;
         Size height;
         Size channels;

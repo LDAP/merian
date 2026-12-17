@@ -1,5 +1,6 @@
 #include "merian-graph/nodes/denox/denox_network.hpp"
 #include "merian-graph/nodes/denox/denox_dispatch.hpp"
+#include "merian-graph/nodes/denox/denox_inputs.hpp"
 
 #include "merian-graph/graph/errors.hpp"
 #include "merian/utils/alignment.hpp"
@@ -47,6 +48,7 @@ std::string child_name(const DNXModel& model, const uint32_t dispatch) {
 
 DenoxNetworkHandle DenoxNetwork::create(const DNXModelHandle& model) {
     const DenoxNetworkHandle network(new DenoxNetwork(model));
+    network->inputs = std::make_shared<DenoxInputs>(network);
     for (uint32_t index = 0; index < model->get_dispatches().size(); index++) {
         network->dispatches.push_back(std::make_shared<DenoxDispatch>(network, index));
     }
@@ -84,6 +86,7 @@ DenoxNetwork::DenoxNetwork(const DNXModelHandle& model) : model(model) {
     std::vector<Writer> writers(names.size());
     for (uint32_t input = 0; input < model->get_inputs().size(); input++) {
         writers[get_input(input).buffer].input = input;
+        input_names.push_back(names[get_input(input).buffer]);
     }
 
     for (uint32_t index = 0; index < model->get_dispatches().size(); index++) {
@@ -104,6 +107,9 @@ DenoxNetwork::DenoxNetwork(const DNXModelHandle& model) : model(model) {
             }
             use->reads |= binding.reads;
             use->writes |= binding.writes;
+            if (std::ranges::find(use->tensors, tensor.name) == use->tensors.end()) {
+                use->tensors.push_back(tensor.name);
+            }
         }
         for (BufferUse& use : uses) {
             Writer& writer = writers[use.buffer];
@@ -132,6 +138,10 @@ DenoxNetwork::DenoxNetwork(const DNXModelHandle& model) : model(model) {
 
 std::vector<std::string> DenoxNetwork::add_to(Subgraph& subgraph,
                                               const std::vector<std::string>& inputs) const {
+    subgraph.add_node("inputs", this->inputs);
+    for (uint32_t i = 0; i < inputs.size(); i++) {
+        subgraph.add_connection(inputs[i], fmt::format("inputs.{}", input_names[i]));
+    }
     for (uint32_t index = 0; index < dispatches.size(); index++) {
         const std::string name = child_name(*model, index);
         subgraph.add_node(name, dispatches[index]);
@@ -141,7 +151,7 @@ std::vector<std::string> DenoxNetwork::add_to(Subgraph& subgraph,
             }
             const std::string source =
                 use.source_dispatch == DNXModel::NONE
-                    ? inputs.at(use.source_input)
+                    ? fmt::format("inputs.{}", use.name)
                     : fmt::format("{}.{}", child_name(*model, use.source_dispatch), use.name);
             subgraph.add_connection(source, fmt::format("{}.{}", name, use.name));
         }
@@ -169,10 +179,31 @@ vk::DeviceSize DenoxNetwork::get_size(const DNXModel::Size& size) const {
     return static_cast<vk::DeviceSize>(value);
 }
 
-vk::BufferCreateInfo DenoxNetwork::get_buffer_create_info(const uint32_t tensor) const {
-    const uint32_t buffer = model->get_tensors()[tensor].buffer;
+vk::BufferCreateInfo DenoxNetwork::get_buffer_create_info(const uint32_t buffer) const {
     return {
         {}, get_size(model->get_buffer_sizes()[buffer]), vk::BufferUsageFlagBits::eStorageBuffer};
+}
+
+std::vector<TensorInfo> DenoxNetwork::get_buffer_tensors(const uint32_t buffer) const {
+    std::vector<TensorInfo> tensors;
+    for (const DNXModel::Tensor& tensor : model->get_tensors()) {
+        if (tensor.buffer == buffer && tensor.data == nullptr) {
+            tensors.push_back(get_tensor_info(tensor));
+        }
+    }
+    return tensors;
+}
+
+TensorInfo DenoxNetwork::get_tensor_info(const DNXModel::Tensor& tensor) const {
+    return {
+        .name = tensor.name,
+        .format = tensor.format,
+        .type = tensor.type,
+        .width = static_cast<uint32_t>(get_size(tensor.width)),
+        .height = static_cast<uint32_t>(get_size(tensor.height)),
+        .channels = static_cast<uint32_t>(get_size(tensor.channels)),
+        .offset = get_size(tensor.offset),
+    };
 }
 
 void DenoxNetwork::ensure_weights(const ResourceAllocatorHandle& allocator,

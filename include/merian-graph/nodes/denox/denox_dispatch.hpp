@@ -1,7 +1,7 @@
 #pragma once
 
-#include "merian-graph/connectors/buffer/vk_buffer_in.hpp"
-#include "merian-graph/connectors/buffer/vk_buffer_out_managed.hpp"
+#include "merian-graph/connectors/buffer/tensor_in.hpp"
+#include "merian-graph/connectors/buffer/tensor_out.hpp"
 #include "merian-graph/graph/node.hpp"
 #include "merian-graph/nodes/denox/denox_network.hpp"
 
@@ -42,8 +42,8 @@ class DenoxDispatch : public Node {
     const uint32_t index;
 
     // per buffer use, null where the other one is set
-    std::vector<VkBufferInHandle> con_in;
-    std::vector<ManagedVkBufferOutHandle> con_out;
+    std::vector<TensorInHandle> con_in;
+    std::vector<TensorOutHandle> con_out;
 
     PipelineHandle pipeline;
     std::array<uint32_t, 3> group_count{};
