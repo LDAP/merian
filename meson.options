@@ -51,7 +51,7 @@ option(
     'denox',
     type: 'feature',
     value: 'auto',
-    description: 'Neural networks compiled by denox (FlatBuffers). Builds the denox compiler with CMake.'
+    description: 'Neural networks compiled by denox (FlatBuffers), enabled downloads executable from github release.'
 )
 
 option(

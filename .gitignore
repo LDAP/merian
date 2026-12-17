@@ -7,6 +7,7 @@
 !/subprojects/*.wrap
 !/subprojects/packagefiles
 !/subprojects/slang/meson.build
+!/subprojects/denox/
 
 **/__pycache__/**
 

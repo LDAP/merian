@@ -161,7 +161,7 @@ DNXModelHandle denox_compile(const ContextHandle& context,
     const std::string executable = denox_find_executable();
     if (executable.empty()) {
         throw std::runtime_error{
-            fmt::format("denox not found: build merian with CMake available, add denox "
+            fmt::format("denox not found: add a compatible denox "
                         "(https://github.com/kistenklaus/denox) to PATH or set {}",
                         ENV_EXECUTABLE)};
     }
