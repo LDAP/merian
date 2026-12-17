@@ -41,6 +41,11 @@ void ManagedVkBufferOut::bind(ShaderCursor& cursor,
     }
 }
 
+std::optional<vk::BufferCreateInfo>
+ManagedVkBufferOut::get_create_info([[maybe_unused]] const uint32_t index) const {
+    return create_info;
+}
+
 BufferArrayResource& ManagedVkBufferOut::resource(const GraphResourceHandle& resource) {
     return *debugable_ptr_cast<BufferArrayResource>(resource);
 }

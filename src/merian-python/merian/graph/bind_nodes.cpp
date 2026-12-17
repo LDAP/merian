@@ -81,6 +81,8 @@ void bind_nodes(nb::module_& m) {
         .def_ro("name", &NodeConnectors::Input::name)
         .def_ro("delay", &NodeConnectors::Input::delay, "Iterations it reads back.")
         .def_ro("optional", &NodeConnectors::Input::optional)
+        .def_ro("description", &NodeConnectors::Input::description,
+                "What it receives, such as the part of a buffer it uses; empty if unknown.")
         .def("__repr__", [](const NodeConnectors::Input& input) {
             return fmt::format("InputConnector('{}', delay={}, optional={})", input.name,
                                input.delay, input.optional);
@@ -89,6 +91,8 @@ void bind_nodes(nb::module_& m) {
     nb::class_<NodeConnectors::Output>(m, "OutputConnector")
         .def_ro("name", &NodeConnectors::Output::name)
         .def_ro("kind", &NodeConnectors::Output::kind)
+        .def_ro("description", &NodeConnectors::Output::description,
+                "What it carries, such as format and extent; empty if unknown.")
         .def("__repr__", [](const NodeConnectors::Output& output) {
             return fmt::format("OutputConnector('{}', {})", output.name,
                                nb::cast<std::string>(nb::str(nb::cast(output.kind))));

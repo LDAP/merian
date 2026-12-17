@@ -19,6 +19,8 @@ class ManagedVkBufferOut : public VkBufferOut,
 
     BufferArrayResource& resource(const GraphResourceHandle& resource) override;
 
+    std::optional<vk::BufferCreateInfo> get_create_info(const uint32_t index = 0) const override;
+
     bool shader_bindable() const override {
         return true;
     }

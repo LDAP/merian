@@ -1,6 +1,7 @@
 #include "merian-graph/connectors/buffer/vk_buffer_out.hpp"
 
 #include "merian-graph/graph/errors.hpp"
+#include "merian/utils/string.hpp"
 
 namespace merian {
 
@@ -12,6 +13,18 @@ uint32_t VkBufferOut::get_array_size() const {
 
 std::optional<vk::BufferCreateInfo> VkBufferOut::get_create_info(const uint32_t /*index*/) const {
     return std::nullopt;
+}
+
+std::string VkBufferOut::get_description() const {
+    const std::optional<vk::BufferCreateInfo> create_info = get_create_info();
+    if (!create_info) {
+        return {};
+    }
+    std::string description = format_size(create_info->size);
+    if (get_array_size() > 1) {
+        description += fmt::format(", array of {}", get_array_size());
+    }
+    return description;
 }
 
 // Throws node_error if create infos were not supplied.

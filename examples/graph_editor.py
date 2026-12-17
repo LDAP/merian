@@ -185,11 +185,15 @@ class _Input(NamedTuple):
     name: str
     delay: int
     optional: bool
+    # What it receives, empty if unknown; then what its source carries applies
+    description: str = ""
 
 
 class _Output(NamedTuple):
     name: str
     kind: mg.ConnectorKind
+    # What it carries, empty if unknown
+    description: str = ""
 
 
 @dataclass
@@ -212,6 +216,9 @@ class _NodeInfo:
         return next(
             (o.kind for o in self.outputs if o.name == output), mg.ConnectorKind.OTHER
         )
+
+    def output_description(self, output: str) -> str:
+        return next((o.description for o in self.outputs if o.name == output), "")
 
 
 def _can_show(view: str, source: Source) -> bool:
@@ -250,8 +257,8 @@ def _read_node(node: mg.Node, inactive: dict[str, str]) -> _NodeInfo:
         node.type,
         node.state,
         inactive.get(node.identifier),
-        [_Input(i.name, i.delay, i.optional) for i in node.inputs],
-        [_Output(o.name, o.kind) for o in node.outputs],
+        [_Input(i.name, i.delay, i.optional, i.description) for i in node.inputs],
+        [_Output(o.name, o.kind, o.description) for o in node.outputs],
         node.connections,
         node.public_outputs,
         {
@@ -293,12 +300,14 @@ def _subgraph(nodes: dict[str, _NodeInfo], identifier: str) -> dict[str, _NodeIn
         else (_find_node(nodes, outer).subnodes)
     )
 
-    def input_kind(name: str) -> mg.ConnectorKind:
+    def input_source(name: str) -> _Output:
         source, output = parent.connections.get(name, (None, ""))
-        return (
-            siblings[source].output_kind(output)
-            if source in siblings
-            else mg.ConnectorKind.OTHER
+        if source not in siblings:
+            return _Output(name, mg.ConnectorKind.OTHER)
+        return _Output(
+            name,
+            siblings[source].output_kind(output),
+            siblings[source].output_description(output),
         )
 
     inputs, outputs = f"{identifier}:.inputs", f"{identifier}:.outputs"
@@ -309,7 +318,7 @@ def _subgraph(nodes: dict[str, _NodeInfo], identifier: str) -> dict[str, _NodeIn
             mg.NodeState.OK,
             None,
             [],
-            [_Output(i.name, input_kind(i.name)) for i in parent.inputs],
+            [input_source(i.name) for i in parent.inputs],
             {},
         )
     for subnode_identifier, subnode in parent.subnodes.items():
@@ -1041,6 +1050,7 @@ class _Connector(QtWidgets.QGraphicsEllipseItem):
         optional: bool,
         described: bool,
         kind: mg.ConnectorKind,
+        description: str,
     ):
         super().__init__(
             -_CONNECTOR_RADIUS,
@@ -1053,6 +1063,7 @@ class _Connector(QtWidgets.QGraphicsEllipseItem):
         self.optional, self.described, self.kind = optional, described, kind
         self.setPos(node.rect().width() if is_output else 0, y)
         self.set_shown(False)
+        self.show_carried(kind, description)
         label = QtWidgets.QGraphicsSimpleTextItem(name, self)
         label.setBrush(QtGui.QColor(THEME["text"] if described else _UNDESCRIBED_COLOR))
         bounds = label.boundingRect()
@@ -1062,6 +1073,18 @@ class _Connector(QtWidgets.QGraphicsEllipseItem):
             else 2 * _CONNECTOR_RADIUS
         )
         label.setPos(x, -bounds.height() / 2)
+
+    def show_carried(self, kind: mg.ConnectorKind, description: str) -> None:
+        """The tooltip names what the connector carries; for an input, what it receives."""
+        self.description = description
+        lines = [
+            self.name
+            if kind == mg.ConnectorKind.OTHER
+            else f"{self.name}: {kind.name.lower()}"
+        ]
+        if description:
+            lines.append(description)
+        self.setToolTip("\n".join(lines))
 
     def set_shown(self, shown: bool) -> None:
         if not self.described:
@@ -1078,13 +1101,13 @@ class _NodeItem(QtWidgets.QGraphicsRectItem):
     def __init__(self, identifier: str, node: _NodeInfo, extra_outputs: list[str]):
         declared = {i.name for i in node.inputs}
         other = mg.ConnectorKind.OTHER
-        inputs = [(i.name, i.optional, True, other) for i in node.inputs]
+        inputs = [(i.name, i.optional, True, other, i.description) for i in node.inputs]
         inputs += [
-            (name, False, False, other)
+            (name, False, False, other, "")
             for name in sorted(node.connections.keys() - declared)
         ]
-        outputs = [(o.name, False, True, o.kind) for o in node.outputs]
-        outputs += [(name, False, False, other) for name in extra_outputs]
+        outputs = [(o.name, False, True, o.kind, o.description) for o in node.outputs]
+        outputs += [(name, False, False, other, "") for name in extra_outputs]
         # Of the subgraph's own connectors
         self.boundary = not node.node_type
         self.name = identifier.rpartition(":")[2].removeprefix(".")
@@ -1138,8 +1161,9 @@ class _NodeItem(QtWidgets.QGraphicsRectItem):
                 optional,
                 described,
                 kind,
+                description,
             )
-            for row, (name, optional, described, kind) in enumerate(inputs)
+            for row, (name, optional, described, kind, description) in enumerate(inputs)
         }
         self.outputs = {
             name: _Connector(
@@ -1150,8 +1174,11 @@ class _NodeItem(QtWidgets.QGraphicsRectItem):
                 optional,
                 described,
                 kind,
+                description,
             )
-            for row, (name, optional, described, kind) in enumerate(outputs)
+            for row, (name, optional, described, kind, description) in enumerate(
+                outputs
+            )
         }
 
     def boundingRect(self) -> QtCore.QRectF:
@@ -1549,6 +1576,10 @@ class _GraphView(QtWidgets.QGraphicsView):
                     target_connector = self.items_by_identifier[identifier].inputs[
                         input_name
                     ]
+                    target_connector.show_carried(
+                        source_connector.kind,
+                        target_connector.description or source_connector.description,
+                    )
                     graphics.addItem(_Edge(source_connector, target_connector))
         if selected in self.items_by_identifier:
             self.items_by_identifier[selected].setSelected(True)

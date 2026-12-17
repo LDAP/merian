@@ -480,8 +480,10 @@ NodeConnectors Graph::node_get_connectors(const std::string& identifier) const {
     NodeConnectors connectors;
     for (const InputConnectorHandle& input : data.input_connectors) {
         const InputConnectorDescriptor& descriptor = data.input_descriptors.at(input);
-        connectors.inputs.push_back(
-            {.name = descriptor.name, .delay = descriptor.delay, .optional = descriptor.optional});
+        connectors.inputs.push_back({.name = descriptor.name,
+                                     .delay = descriptor.delay,
+                                     .optional = descriptor.optional,
+                                     .description = input->get_description()});
     }
     std::vector<std::string> public_inputs;
     for (const std::string& name : data.public_inputs | std::views::keys) {
@@ -522,7 +524,9 @@ NodeConnectors Graph::node_get_connectors(const std::string& identifier) const {
     for (const OutputConnectorHandle& output : data.output_connectors) {
         const OutputConnectorDescriptor& descriptor = data.output_descriptors.at(output);
         if (!descriptor.scratch) {
-            connectors.outputs.push_back({.name = descriptor.name, .kind = kind(output)});
+            connectors.outputs.push_back({.name = descriptor.name,
+                                          .kind = kind(output),
+                                          .description = output->get_description()});
         }
     }
     std::vector<std::string> public_outputs;
@@ -536,10 +540,11 @@ NodeConnectors Graph::node_get_connectors(const std::string& identifier) const {
         const ConnectorRef carried = carrier({node, name});
         const NodeData& child_data = node_data.at(carried.node);
         const auto output = child_data.output_connector_for_name.find(carried.name);
-        connectors.outputs.push_back({.name = name,
-                                      .kind = output == child_data.output_connector_for_name.end()
-                                                  ? NodeConnectors::Output::Kind::OTHER
-                                                  : kind(output->second)});
+        const bool known = output != child_data.output_connector_for_name.end();
+        connectors.outputs.push_back(
+            {.name = name,
+             .kind = known ? kind(output->second) : NodeConnectors::Output::Kind::OTHER,
+             .description = known ? output->second->get_description() : std::string()});
     }
 
     for (const auto& [input, source] : data.desired_incoming_connections) {

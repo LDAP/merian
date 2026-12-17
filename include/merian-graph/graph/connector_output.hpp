@@ -55,7 +55,15 @@ class OutputConnector : public Connector {
         return false;
     }
 
+    // What it carries, such as format and extent; empty if unknown.
+    virtual std::string get_description() const {
+        return {};
+    }
+
     virtual void properties(Properties& config) {
+        if (const std::string description = get_description(); !description.empty()) {
+            config.output_text(description);
+        }
         config.output_text(fmt::format("supports delay: {}", supports_delay()));
     }
 };

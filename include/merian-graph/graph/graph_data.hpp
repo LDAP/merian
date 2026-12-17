@@ -35,12 +35,16 @@ struct NodeConnectors {
         std::string name;
         uint32_t delay{};
         bool optional{};
+        // what it receives, empty if the connector does not know it
+        std::string description;
     };
     struct Output {
         enum class Kind : uint8_t { IMAGE, BUFFER, OTHER };
 
         std::string name;
         Kind kind{};
+        // empty if the connector does not know it
+        std::string description;
     };
     // declared, then the public ones of a subgraph by name
     std::vector<Input> inputs;

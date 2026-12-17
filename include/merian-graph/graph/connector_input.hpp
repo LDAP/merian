@@ -17,6 +17,17 @@ class InputConnector : public Connector {
 
     // Called for each connection, with an output it can receive from.
     virtual void on_connect_output([[maybe_unused]] const OutputConnectorHandle& output) {}
+
+    // What it receives, such as the part of a buffer it uses; empty if unknown.
+    virtual std::string get_description() const {
+        return {};
+    }
+
+    void properties(Properties& config) override {
+        if (const std::string description = get_description(); !description.empty()) {
+            config.output_text(description);
+        }
+    }
 };
 
 using InputConnectorHandle = std::shared_ptr<InputConnector>;

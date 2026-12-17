@@ -113,6 +113,8 @@ AnyOut::create()
   before its producer first wrote it keeps what it writes.
 - `OutputConnector::supports_delay()`: whether `create_resource` makes independent copies a delayed
   input can read.
+- `OutputConnector::get_description()`, `InputConnector::get_description()`: what it carries or
+  receives, such as format and extent, for the connector's properties and the graph editor.
 - `GraphShaderObject::allocate(ShaderObjectAllocateInfo)` creates the images and buffers of a copy
   from the copy's allocator; `GraphShaderObject::on_connected(ShaderObjectConnectInfo, Submission&)`
   builds the shader objects with the producing node's allocator. `object()` is valid after it.

@@ -17,6 +17,8 @@ class VkImageOut : public OutputConnector {
 
     uint32_t get_array_size() const;
 
+    std::string get_description() const override;
+
     virtual std::optional<vk::ImageCreateInfo> get_create_info(const uint32_t index = 0) const;
 
     // Throws node_error if create infos were not supplied.
