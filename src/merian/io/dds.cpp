@@ -217,22 +217,16 @@ DdsImage dds_load(const std::filesystem::path& path, const bool srgb) {
         data_offset = 148;
         switch (u32(128)) {
         case DXGI_BC1_UNORM:
-            dds.format = vk::Format::eBc1RgbaUnormBlock;
-            break;
         case DXGI_BC1_UNORM_SRGB:
-            dds.format = vk::Format::eBc1RgbaSrgbBlock;
+            dds.format = srgb ? vk::Format::eBc1RgbaSrgbBlock : vk::Format::eBc1RgbaUnormBlock;
             break;
         case DXGI_BC2_UNORM:
-            dds.format = vk::Format::eBc2UnormBlock;
-            break;
         case DXGI_BC2_UNORM_SRGB:
-            dds.format = vk::Format::eBc2SrgbBlock;
+            dds.format = srgb ? vk::Format::eBc2SrgbBlock : vk::Format::eBc2UnormBlock;
             break;
         case DXGI_BC3_UNORM:
-            dds.format = vk::Format::eBc3UnormBlock;
-            break;
         case DXGI_BC3_UNORM_SRGB:
-            dds.format = vk::Format::eBc3SrgbBlock;
+            dds.format = srgb ? vk::Format::eBc3SrgbBlock : vk::Format::eBc3UnormBlock;
             break;
         case DXGI_BC4_UNORM:
             dds.format = vk::Format::eBc4UnormBlock;
@@ -241,10 +235,8 @@ DdsImage dds_load(const std::filesystem::path& path, const bool srgb) {
             dds.format = vk::Format::eBc5UnormBlock;
             break;
         case DXGI_BC7_UNORM:
-            dds.format = vk::Format::eBc7UnormBlock;
-            break;
         case DXGI_BC7_UNORM_SRGB:
-            dds.format = vk::Format::eBc7SrgbBlock;
+            dds.format = srgb ? vk::Format::eBc7SrgbBlock : vk::Format::eBc7UnormBlock;
             break;
         default:
             throw std::runtime_error{"dds: unsupported DXGI format in " + path.string()};

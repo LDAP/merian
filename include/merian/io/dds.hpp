@@ -27,7 +27,8 @@ struct DdsImage {
 // True if the path has a .dds extension (case-insensitive).
 bool is_dds(const std::filesystem::path& path);
 
-// Parse a BCn-compressed DDS file. `srgb` selects the sRGB vs UNORM variant for color formats.
+// Parse a BCn-compressed DDS file. `srgb` selects the sRGB vs UNORM variant for color formats,
+// overriding the file's DXGI format.
 // Throws on failure or an unsupported format.
 DdsImage dds_load(const std::filesystem::path& path, bool srgb);
 
