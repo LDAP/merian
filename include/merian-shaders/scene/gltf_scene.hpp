@@ -22,7 +22,7 @@ class GLTFScene : public Scene {
 
     ~GLTFScene() override;
 
-    // Load a glTF file (.gltf or .glb)
+    // Load a glTF file (.gltf or .glb). Images may also be BCn DDS files.
     void load(const CommandBufferHandle& cmd, const std::filesystem::path& path);
 
     float3 get_up() override {
@@ -59,6 +59,8 @@ class GLTFScene : public Scene {
 
     // Owned so GLTFMesh can reference buffer data directly.
     std::unique_ptr<tinygltf::Model> model;
+    // Directory external image uris are relative to.
+    std::filesystem::path base_dir;
 
     // glTF material index -> MaterialID
     std::vector<MaterialID> material_map;

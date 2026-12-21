@@ -1,11 +1,13 @@
 #include "merian-shaders/scene/gltf_scene.hpp"
 
 #include "merian-shaders/shading/materials/gltf_material.hpp"
+#include "merian/io/dds.hpp"
 #include "merian/utils/normal_encoding.hpp"
 #include "merian/vk/utils/math.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <fmt/format.h>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -28,6 +30,26 @@ GLTFScene::~GLTFScene() = default;
 // ---------------------------------------------------------------------------
 
 namespace {
+
+constexpr const char* DDS_MIME_TYPE = "image/vnd-ms.dds";
+
+// Leaves DDS images undecoded, they are uploaded compressed from their file.
+bool load_image_data(tinygltf::Image* image,
+                     const int image_idx,
+                     std::string* err,
+                     std::string* warn,
+                     const int req_width,
+                     const int req_height,
+                     const unsigned char* bytes,
+                     const int size,
+                     void* user_data) {
+    if (size >= 4 && std::memcmp(bytes, "DDS ", 4) == 0) {
+        image->mimeType = DDS_MIME_TYPE;
+        return true;
+    }
+    return tinygltf::LoadImageData(image, image_idx, err, warn, req_width, req_height, bytes, size,
+                                   user_data);
+}
 
 const uint8_t* get_accessor_base(const tinygltf::Model& model, int accessor_index) {
     const auto& accessor = model.accessors[accessor_index];
@@ -591,6 +613,34 @@ TextureID GLTFScene::get_or_load_texture(const CommandBufferHandle& cmd,
         return TextureID(-1);
     }
     const auto& img = model->images[tex.source];
+
+    SamplerHandle sampler;
+    bool wants_mipmaps = false;
+    if (tex.sampler >= 0 && tex.sampler < static_cast<int>(gltf_samplers.size())) {
+        sampler = gltf_samplers[tex.sampler];
+        wants_mipmaps = gltf_sampler_wants_mipmaps[tex.sampler];
+    } else {
+        sampler = default_gltf_sampler;
+    }
+
+    if (img.mimeType == DDS_MIME_TYPE) {
+        std::string uri;
+        if (img.uri.empty() || !tinygltf::URIDecode(img.uri, &uri, nullptr)) {
+            SPDLOG_WARN("GLTFScene: DDS image '{}' must be an external file", img.name);
+            return cached;
+        }
+        try {
+            const DdsImage dds = dds_load(base_dir / uri, !linear);
+            const TextureHandle texture = get_allocator()->create_texture_from_compressed(
+                cmd, dds.format, dds.width, dds.height, dds.mip_levels, dds.data.data(),
+                dds.data.size(), sampler, img.name.empty() ? uri : img.name);
+            cached = get_texture_manager()->add_texture(texture);
+        } catch (const std::exception& e) {
+            SPDLOG_WARN("GLTFScene: failed to load '{}': {}", img.uri, e.what());
+        }
+        return cached;
+    }
+
     if (img.image.empty() || img.width <= 0 || img.height <= 0) {
         SPDLOG_WARN("GLTFScene: skipping invalid image '{}'", img.name);
         return TextureID(-1);
@@ -600,15 +650,6 @@ TextureID GLTFScene::get_or_load_texture(const CommandBufferHandle& cmd,
         SPDLOG_WARN("GLTFScene: unsupported image format ({} components, {} bits) for '{}'",
                     img.component, img.bits, img.name);
         return TextureID(-1);
-    }
-
-    SamplerHandle sampler;
-    bool wants_mipmaps = false;
-    if (tex.sampler >= 0 && tex.sampler < static_cast<int>(gltf_samplers.size())) {
-        sampler = gltf_samplers[tex.sampler];
-        wants_mipmaps = gltf_sampler_wants_mipmaps[tex.sampler];
-    } else {
-        sampler = default_gltf_sampler;
     }
 
     // Mipmap policy:
@@ -886,6 +927,8 @@ void GLTFScene::load(const CommandBufferHandle& cmd, const std::filesystem::path
 
     auto parsed = std::make_unique<tinygltf::Model>();
     tinygltf::TinyGLTF loader;
+    loader.SetImageLoader(load_image_data, nullptr);
+    base_dir = path.parent_path();
     std::string err, warn;
 
     bool ok;
