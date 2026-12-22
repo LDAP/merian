@@ -657,7 +657,8 @@ void Scene::properties_cameras(Properties& props) {
     if (!cameras.empty()) {
         props.config_bool("store cameras", store_cameras,
                           "persist the active camera in stored graphs");
-        props.config_uint("active", active_camera, "", 0u, static_cast<uint32_t>(cameras.size()));
+        props.config_uint("active", active_camera, "", 0u,
+                          static_cast<uint32_t>(cameras.size()) - 1);
         if (props.is_ui() || store_cameras) {
             props.st_separate("Active Camera");
             get_active_camera()->properties(props);
