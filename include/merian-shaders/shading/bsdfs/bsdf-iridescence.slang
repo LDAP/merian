@@ -242,6 +242,7 @@ struct IridescentRoughDielectricBSDF : BSDF {
     float film_ior;
     float thickness;
     float iridescence;
+    bool thin; // a thin wall: the transmission is the reflection mirrored through the surface
 
     __init(const float alpha,
            const float eta,
@@ -249,7 +250,8 @@ struct IridescentRoughDielectricBSDF : BSDF {
            const float3 base_f0,
            const float film_ior,
            const float thickness,
-           const float iridescence) {
+           const float iridescence,
+           const bool thin = false) {
         this.alpha = alpha;
         this.eta = eta;
         this.tint = tint;
@@ -257,6 +259,7 @@ struct IridescentRoughDielectricBSDF : BSDF {
         this.film_ior = film_ior;
         this.thickness = thickness;
         this.iridescence = iridescence;
+        this.thin = thin;
     }
 
     // Interface reflectance at the microfacet angle: plain dielectric Fresnel blended towards the
@@ -272,7 +275,7 @@ struct IridescentRoughDielectricBSDF : BSDF {
 
     // Both leave the refraction Jacobian singular: no microfacet bends the ray at eta 1.
     bool is_delta() {
-        return eta == 1.0f || alpha < BSDF_SMOOTH_ALPHA;
+        return (eta == 1.0f && !thin) || alpha < BSDF_SMOOTH_ALPHA;
     }
 
     Optional<float3> sample(const float3 wi, inout RandomGenerator rng) {
@@ -287,10 +290,10 @@ struct IridescentRoughDielectricBSDF : BSDF {
             return 0.0f;
         }
         const float alpha_squared = pow2(alpha);
-        if (wo.z > BSDF_MIN_COS_THETA) {
-            const float3 h = normalize(wi + wo);
+        if (abs(wo.z) > BSDF_MIN_COS_THETA && (thin || wo.z > 0.0f)) {
+            const float3 h = normalize(wi + float3(wo.xy, abs(wo.z)));
             const float p = max3(reflectance(abs(dot(wi, h))));
-            return p * ggx_VNDF_pdf_wo(wi.z, h, alpha_squared);
+            return select(wo.z > 0.0f, p, 1.0f - p) * ggx_VNDF_pdf_wo(wi.z, h, alpha_squared);
         }
         if (wo.z < -BSDF_MIN_COS_THETA) {
             float3 h = normalize(wo + wi * eta);
@@ -307,11 +310,12 @@ struct IridescentRoughDielectricBSDF : BSDF {
         if (is_delta() || wi.z < BSDF_MIN_COS_THETA) {
             return ShadingFunctionEval(float3(0.0f), 0.0f);
         }
-        if (wo.z > BSDF_MIN_COS_THETA) {
-            const float3 R = reflectance(abs(dot(wi, normalize(wi + wo))));
-            ShadingFunctionEval e = GGXBRDF(alpha).eval_pdf(wi, wo, rng);
-            e.f *= R;
-            e.pdf *= max3(R);
+        if (abs(wo.z) > BSDF_MIN_COS_THETA && (thin || wo.z > 0.0f)) {
+            const float3 wo_up = float3(wo.xy, abs(wo.z));
+            const float3 R = reflectance(abs(dot(wi, normalize(wi + wo_up))));
+            ShadingFunctionEval e = GGXBRDF(alpha).eval_pdf(wi, wo_up, rng);
+            e.f *= select(wo.z > 0.0f, R, (1.0f - R) * tint);
+            e.pdf *= select(wo.z > 0.0f, max3(R), 1.0f - max3(R));
             return e;
         }
         if (wo.z < -BSDF_MIN_COS_THETA) {
@@ -339,6 +343,11 @@ struct IridescentRoughDielectricBSDF : BSDF {
                 return ShadingFunctionSample(reflect_z(wi), p_delta, R_delta / p_delta,
                                              BSDFLobe::DeltaReflection);
             }
+            if (thin) {
+                return ShadingFunctionSample(-wi, 1.0f - p_delta,
+                                             (1.0f - R_delta) / (1.0f - p_delta) * tint,
+                                             BSDFLobe::DeltaTransmission);
+            }
             const float3 wt = refract(-wi, float3(0.0f, 0.0f, 1.0f), eta);
             if (all(wt == float3(0.0f))) {
                 return ShadingFunctionSample(reflect_z(wi), 1.0f, float3(1.0f),
@@ -354,16 +363,24 @@ struct IridescentRoughDielectricBSDF : BSDF {
         const float3 R = reflectance(abs(widoth));
         const float p = max3(R); // scalar selection probability; full TIR -> 1 -> always reflect
 
-        if (rng.next_float() < p) {
-            // Reflection. Weight = (R / p) tint times the bare VNDF weight G2 / G1.
+        const bool reflected = rng.next_float() < p;
+        if (reflected || thin) {
+            // Reflection, for a thin wall also its mirror image. Weight = (R / p) resp.
+            // ((1 - R) / (1 - p)) tint times the bare VNDF weight G2 / G1.
             const float3 wo = reflect2(wi, wm, widoth);
             if (wo.z < BSDF_MIN_COS_THETA) {
                 return none;
             }
             const float g = smith_g2_over_widotn(wo.z, wi.z, alpha_squared) /
                             smith_g1_over_widotn(wi.z, alpha_squared);
-            const float pdf = p * ggx_VNDF_pdf_wo(wi.z, wm, alpha_squared);
-            return ShadingFunctionSample(wo, pdf, (R / p) * g, BSDFLobe::GlossyReflection, alpha);
+            const float pdf = ggx_VNDF_pdf_wo(wi.z, wm, alpha_squared);
+            if (reflected) {
+                return ShadingFunctionSample(wo, p * pdf, (R / p) * g, BSDFLobe::GlossyReflection,
+                                             alpha);
+            }
+            return ShadingFunctionSample(float3(wo.xy, -wo.z), (1.0f - p) * pdf,
+                                         ((1.0f - R) / (1.0f - p)) * tint * g,
+                                         BSDFLobe::GlossyTransmission, alpha);
         }
 
         // Refraction. Real TIR was already routed to reflection (p == 1); a refraction failure here
@@ -391,7 +408,12 @@ struct IridescentRoughDielectricBSDF : BSDF {
             spec = clamp(spec * reflectance(wi.z) / max(fresnel_dielectric(wi.z, eta), 1e-4f), 0.0f,
                          1.0f);
         }
-        return Albedo::specular_only(spec + (1.0f - spec) * tint);
+        // a thin wall transmits through the mirrored reflection lobe, with its single-scattering
+        // loss
+        const float3 transmitted =
+            thin ? max(GGXBRDF(alpha).get_preintegrated_specular(float3(1.0f), wi) - spec, 0.0f)
+                 : 1.0f - spec;
+        return Albedo::specular_only(spec + transmitted * tint);
     }
 
     float3 get_preintegrated_specular(const float3 F0, const float3 wi) {

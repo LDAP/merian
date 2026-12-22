@@ -149,6 +149,17 @@ export merian::IridescentRoughDielectricBSDF make_test_bsdf(BSDFParams p) {
 }
 )";
 
+const char* const CONFIG_THIN_DIELECTRIC_IRID = R"(
+import merian_shaders.shading.bsdfs.bsdf_iridescence;
+import bsdf.bsdf_test_common;
+namespace merian_test {
+export merian::IridescentRoughDielectricBSDF make_test_bsdf(BSDFParams p) {
+    return merian::IridescentRoughDielectricBSDF(p.alpha, p.eta, p.albedo, float3(0.04f), 1.3f,
+                                                 400.0f, p.iridescence, true);
+}
+}
+)";
+
 const char* const CONFIG_ROUGH_DIELECTRIC_PLAIN = R"(
 import merian_shaders.shading.bsdfs.bsdf_rough_dielectric;
 import bsdf.bsdf_test_common;
@@ -232,6 +243,7 @@ class BSDFTest : public ::testing::Test {
         float iridescence = 0.0f;
         float mix_weight = 0.5f;
         float eta = 1.0f;
+        uint32_t thin = 0;
     };
 
     struct CheckResult {
@@ -293,6 +305,7 @@ class BSDFTest : public ::testing::Test {
         cursor["p"]["iridescence"] = p.iridescence;
         cursor["p"]["mix_weight"] = p.mix_weight;
         cursor["p"]["eta"] = p.eta;
+        cursor["p"]["thin"] = p.thin;
         cursor["output"] = output_buffer;
 
         queue->submit_wait([&](const CommandBufferHandle& cmd) {
@@ -606,6 +619,7 @@ struct RoughDielectricCase {
     float alpha;
     float iridescence;
     float eta = 1.0f / 1.5f;
+    bool thin = false;
 };
 class RoughDielectricConsistency : public BSDFTest,
                                    public ::testing::WithParamInterface<RoughDielectricCase> {
@@ -616,6 +630,7 @@ class RoughDielectricConsistency : public BSDFTest,
         p.iridescence = GetParam().iridescence;
         p.albedo = {0.9f, 0.95f, 1.0f};
         p.eta = GetParam().eta;
+        p.thin = GetParam().thin ? 1 : 0;
         const auto r = run(GetParam().config, wi, p);
         expect_sample_eval_consistent(r);
         // The albedo guide is exact at facing incidence; at grazing it intentionally diverges (the
@@ -654,6 +669,15 @@ INSTANTIATE_TEST_SUITE_P(
                       RoughDielectricCase{CONFIG_ROUGH_DIELECTRIC_IRID, 0.3f, 0.0f},
                       RoughDielectricCase{CONFIG_ROUGH_DIELECTRIC_IRID, 0.3f, 1.0f},
                       RoughDielectricCase{CONFIG_ROUGH_DIELECTRIC_IRID, 0.5f, 1.0f}));
+
+INSTANTIATE_TEST_SUITE_P(
+    ThinWall,
+    RoughDielectricConsistency,
+    ::testing::Values(
+        RoughDielectricCase{CONFIG_THIN_DIELECTRIC_IRID, 0.05f, 0.0f, 1.0f / 1.5f, true},
+        RoughDielectricCase{CONFIG_THIN_DIELECTRIC_IRID, 0.3f, 0.0f, 1.0f / 1.5f, true},
+        RoughDielectricCase{CONFIG_THIN_DIELECTRIC_IRID, 0.3f, 1.0f, 1.0f / 1.5f, true},
+        RoughDielectricCase{CONFIG_THIN_DIELECTRIC_IRID, 0.8f, 0.0f, 1.0f / 1.5f, true}));
 
 // ConductorFresnel<GGX>. Delegates sampling to GGX and scales eval by Fresnel (<= 1), so
 // it stays energy-conserving; pdf normalization is left out for the same reason as GGX.

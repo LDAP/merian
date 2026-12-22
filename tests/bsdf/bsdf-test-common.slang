@@ -12,6 +12,7 @@ struct BSDFParams {
     float iridescence;     // thin-film strength for iridescent configs
     float mix_weight;      // lobe selection weight for mixed configs
     float eta;             // relative IOR (incident / transmitted) for dielectric configs
+    uint thin;             // the transmission passes a thin wall: no eta^2 radiance compression
 }
 
 } // namespace merian_test

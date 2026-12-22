@@ -15,7 +15,9 @@ namespace merian {
 // https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#complete-model
 
 typealias GltfDiffuseDielectric = IridescentFresnelMixBSDF<SpecularBRDF, DiffuseTransmissionBSDF>;
-// KHR_materials_transmission: coupled iridescent rough dielectric, mixed by the weight.
+// KHR_materials_transmission: coupled iridescent rough dielectric, mixed by the weight. Without
+// KHR_materials_volume it is thin-walled: the specular_btdf is the specular lobe mirrored through
+// the surface.
 typealias GltfDielectric = MixBSDF<GltfDiffuseDielectric, IridescentRoughDielectricBSDF>;
 typealias GltfConductor = IridescentConductorBSDF<SpecularBRDF>;
 typealias GltfReflective = MixBSDF<GltfDielectric, GltfConductor>;
@@ -209,9 +211,9 @@ struct GltfMaterial<let TRANSMISSION : bool = false,
         const float dielectric_f0 = ior_r * ior_r;
 
         // Relative IOR (incident / transmitted); drives the Fresnel split and the refraction. A
-        // transmissive material is always traced two-sided, and a one-sided mesh has its back
-        // faces culled, so the face alone says which side of the interface the ray is on.
-        const float eta = sd.front_facing || !(TRANSMISSION || VOLUME) ? 1.0f / ior : ior;
+        // thin wall faces air on both sides; a volume boundary is traced two-sided, so the face
+        // alone says which side of the interface the ray is on.
+        const float eta = select(sd.front_facing || !VOLUME, 1.0f / ior, ior);
         float tw = 0.0f;
         if (let trans = transmission_opt) {
             tw = trans.weight;
@@ -291,6 +293,7 @@ struct GltfMaterial<let TRANSMISSION : bool = false,
         s.tangent_alpha = specular_alpha.x;
         s.dielectric_f0 = dielectric_f0;
         s.eta = eta;
+        s.volume = VOLUME;
         s.transmission_weight = tw;
         s.diffuse_transmission_weight = diffuse_transmission_weight;
         s.diffuse_transmission_color = diffuse_transmission_color;
@@ -317,6 +320,7 @@ struct GltfMaterialSample : MaterialSample {
     float tangent_alpha;
     float dielectric_f0;
     float eta;
+    bool volume; // the transmission refracts into a volume, else the surface is a thin wall
     float transmission_weight;
     float diffuse_transmission_weight;
     float3 diffuse_transmission_color;
@@ -338,9 +342,9 @@ struct GltfMaterialSample : MaterialSample {
             dielectric_f0, eta, iridescence_ior, iridescence_thickness, iridescence_factor);
         const GltfDielectric dielectric =
             GltfDielectric(diffuse_dielectric,
-                           IridescentRoughDielectricBSDF(alpha, eta, base_color,
-                                                         float3(dielectric_f0), iridescence_ior,
-                                                         iridescence_thickness, iridescence_factor),
+                           IridescentRoughDielectricBSDF(
+                               alpha, eta, base_color, float3(dielectric_f0), iridescence_ior,
+                               iridescence_thickness, iridescence_factor, !volume),
                            transmission_weight);
         const GltfReflective reflective =
             GltfReflective(dielectric,
@@ -354,7 +358,7 @@ struct GltfMaterialSample : MaterialSample {
     }
 
     override IsotropicVolume get_interior_volume() {
-        return IsotropicVolume(absorption, float3(0.0f), eta);
+        return IsotropicVolume(absorption, float3(0.0f), select(volume, eta, 1.0f));
     }
 }
 

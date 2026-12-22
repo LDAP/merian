@@ -79,9 +79,9 @@ struct Params {
             picked_lobes[lobe_bin(e.draw_lobe(wi, check.wo, rng.next_float()))]++;
         }
 
-        // the albedo is the energy fraction; transmission also compresses radiance by eta^2
-        const float3 weight =
-            check.transmitted ? check.weight / (params.p.eta * params.p.eta) : check.weight;
+        // the albedo is the energy fraction; refraction also compresses radiance by eta^2
+        const float3 weight = select(check.transmitted && params.p.thin == 0u,
+                                     check.weight / (params.p.eta * params.p.eta), check.weight);
 
         const float inv_i = 1.0f / float(i + 1);
         const float3 delta_weight = weight - mean_weight;
