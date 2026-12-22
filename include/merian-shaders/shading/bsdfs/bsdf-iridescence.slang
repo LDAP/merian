@@ -131,8 +131,8 @@ struct IridescentFresnelMixBSDF<Layer : BSDF, Base : BSDF> : BSDF {
 
         // Reflect/transmit split at the microfacet angle (VdotH); the full dielectric form keeps
         // TIR -> 1 so transmissive glass reflects past the critical angle instead of going dark.
-        // A transmitted direction has no half vector with wi, so fall back to the incidence angle.
-        const float widoth = wi.z * wo.z > 0.0f ? abs(dot(wi, normalize(wi + wo))) : abs(wi.z);
+        // A transmitted direction takes the half vector of its mirror image above the surface.
+        const float widoth = abs(dot(wi, normalize(wi + float3(wo.xy, abs(wo.z)))));
         const float f = fresnel_dielectric(widoth, eta);
         ShadingFunctionEval e = ShadingFunctionEval::mix(lerp(base_e.f, layer_e.f, f), base_e,
                                                          layer_e, fresnel_dielectric(wi.z, eta));
