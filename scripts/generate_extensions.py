@@ -11,7 +11,6 @@ Generates:
 - get_api_version_property_types() helper function
 """
 
-from warnings import deprecated
 from vulkan_codegen.codegen import generate_file_header
 from vulkan_codegen.parsing import enrich_extensions_with_struct_types, find_extensions
 from vulkan_codegen.spec import (
