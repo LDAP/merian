@@ -1004,7 +1004,7 @@ void PBRTScene::load_camera() {
     }
 
     for (const CameraHandle& cam : get_cameras()) {
-        cam->set_jitter_sequence(Camera::JitterSequence::R2);
+        cam->set_jitter_sequence(Camera::JitterSequence::BlackmanHarris);
     }
 }
 
