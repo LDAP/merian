@@ -32,13 +32,6 @@ void OIDNImages::create_kernel(const NodeIOLayout& io_layout,
         });
 }
 
-void OIDNImages::dispatch(const NodeIO& io, const NodeProcessInfo& info, Submission& submission) {
-    const PipelineHandle pipeline = kernel->bind(io, info, submission);
-    const CommandBufferHandle& cmd = submission.get_cmd();
-    cmd->push_constant(pipeline, layout);
-    cmd->dispatch(vk::Extent2D{layout.width, layout.height}, LOCAL_SIZE, LOCAL_SIZE);
-}
-
 // --- OIDNEncode ---
 
 DeviceSupportInfo OIDNEncode::query_device_support(const DeviceSupportQueryInfo& query_info) {
@@ -50,6 +43,16 @@ std::vector<InputConnectorDescriptor> OIDNEncode::describe_inputs() {
         {.name = "src", .connector = con_src, .access = ConnectorAccess::compute_read},
         {.name = "gbuffer", .connector = con_gbuffer, .access = ConnectorAccess::compute_read},
         {.name = "luminance", .connector = con_luminance, .access = ConnectorAccess::compute_read},
+        {.name = "prev_color",
+         .connector = con_prev_color,
+         .access = ConnectorAccess::compute_read,
+         .delay = 1,
+         .auto_connect = AutoConnect::output("color")},
+        {.name = "prev_features",
+         .connector = con_prev_features,
+         .access = ConnectorAccess::compute_read,
+         .delay = 1,
+         .auto_connect = AutoConnect::output("features")},
     };
 }
 
@@ -59,7 +62,14 @@ std::vector<OutputConnectorDescriptor> OIDNEncode::describe_outputs(const NodeIO
     layout = {.width = tensor.width, .height = tensor.height, .channels = tensor.channels};
     con_tensor = TensorOut::create(
         {tensor}, {{}, tensor.get_size(), vk::BufferUsageFlagBits::eStorageBuffer});
-    return {{.name = "tensor", .connector = con_tensor, .access = ConnectorAccess::compute_write}};
+    con_color = ManagedVkImageOut::create(vk::Format::eR32G32B32A32Sfloat, extent);
+    con_features = ManagedVkImageOut::create(vk::Format::eR32G32B32A32Uint, extent);
+    events.register_listeners(io_layout);
+    return {
+        {.name = "tensor", .connector = con_tensor, .access = ConnectorAccess::compute_write},
+        {.name = "color", .connector = con_color, .access = ConnectorAccess::compute_write},
+        {.name = "features", .connector = con_features, .access = ConnectorAccess::compute_write},
+    };
 }
 
 OIDNEncode::NodeStatusFlags
@@ -76,8 +86,24 @@ OIDNEncode::on_connected(const NodeIOLayout& io_layout,
 
 OIDNEncode::NodeStatusFlags
 OIDNEncode::process(const NodeIO& io, const NodeProcessInfo& info, Submission& submission) {
-    dispatch(io, info, submission);
+    if (info.get_iteration() == 0 || !accumulate) {
+        history_length = 0;
+    }
+    history_length++;
+    dispatch(
+        io, info, submission,
+        PushConstant{.layout = layout, .frame_weight = 1.f / static_cast<float>(history_length)});
     return {};
+}
+
+OIDNEncode::NodeStatusFlags OIDNEncode::properties(Properties& config) {
+    config.config_bool("accumulate", accumulate,
+                       "Average the frames since the last clear; off if the source is "
+                       "accumulated already.");
+    if (config.config_bool("clear")) {
+        history_length = 0;
+    }
+    return events.properties(config) ? NodeStatusFlags{NEEDS_RECONNECT} : NodeStatusFlags{};
 }
 
 // --- OIDNDecode ---
@@ -126,7 +152,7 @@ OIDNDecode::on_connected(const NodeIOLayout& io_layout,
 
 OIDNDecode::NodeStatusFlags
 OIDNDecode::process(const NodeIO& io, const NodeProcessInfo& info, Submission& submission) {
-    dispatch(io, info, submission);
+    dispatch(io, info, submission, layout);
     return {};
 }
 

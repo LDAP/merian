@@ -1,16 +1,5 @@
 {
-    "include": [
-        "none.json"
-    ],
     "nodes": {
-        "accumulate": {
-            "outputs": [
-                "out->oidn.src"
-            ],
-            "properties": {
-                "extended search": false
-            }
-        },
         "gbuffer": {
             "$+$outputs": [
                 "gbuffer->oidn.gbuffer"
@@ -27,6 +16,9 @@
             "type": "OIDN"
         },
         "render": {
+            "$+$outputs": [
+                "irradiance->oidn.src"
+            ],
             "properties": {
                 "output": {
                     "demodulate albedo": false

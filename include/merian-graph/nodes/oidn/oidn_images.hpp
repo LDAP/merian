@@ -6,6 +6,7 @@
 #include "merian-graph/connectors/image/vk_image_in_sampled.hpp"
 #include "merian-graph/connectors/image/vk_image_out_managed.hpp"
 #include "merian-graph/graph/node.hpp"
+#include "merian-graph/graph/node_events.hpp"
 #include "merian-graph/nodes/compute_node/compute_kernel.hpp"
 #include "merian-graph/objects/gbuffer_object.hpp"
 
@@ -23,7 +24,16 @@ class OIDNImages : public Node {
                        const NodeIO& io,
                        const SlangCompositionHandle& composition);
 
-    void dispatch(const NodeIO& io, const NodeProcessInfo& info, Submission& submission);
+    template <typename PushConstant>
+    void dispatch(const NodeIO& io,
+                  const NodeProcessInfo& info,
+                  Submission& submission,
+                  const PushConstant& push_constant) {
+        const PipelineHandle pipeline = kernel->bind(io, info, submission);
+        const CommandBufferHandle& cmd = submission.get_cmd();
+        cmd->push_constant(pipeline, push_constant);
+        cmd->dispatch(vk::Extent2D{layout.width, layout.height}, LOCAL_SIZE, LOCAL_SIZE);
+    }
 
     // as the shaders index the tensor, in elements
     struct Layout {
@@ -57,12 +67,30 @@ class OIDNEncode : public OIDNImages {
     [[nodiscard]] NodeStatusFlags
     process(const NodeIO& io, const NodeProcessInfo& info, Submission& submission) override;
 
+    NodeStatusFlags properties(Properties& config) override;
+
   private:
+    struct PushConstant {
+        Layout layout;
+        float frame_weight;
+    };
+
     const VkSampledImageInHandle con_src = VkSampledImageIn::create();
+    const VkSampledImageInHandle con_prev_color = VkSampledImageIn::create();
+    const VkSampledImageInHandle con_prev_features = VkSampledImageIn::create();
     const GBufferInHandle con_gbuffer =
         GBufferIn::create({{{GBufferField::Albedo}}, {{GBufferField::Normal}}});
 
     TensorOutHandle con_tensor;
+    ManagedVkImageOutHandle con_color;
+    ManagedVkImageOutHandle con_features;
+
+    bool accumulate = true;
+    uint32_t history_length = 0;
+
+    NodeEvents events{{{"clear", [this] { history_length = 0; },
+                        "/user/clear,//geometry_changed,//transform_changed,//camera_changed,"
+                        "//bounces_changed"}}};
 };
 
 class OIDNDecode : public OIDNImages {

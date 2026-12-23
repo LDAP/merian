@@ -20,9 +20,6 @@ struct TensorLayout {
 
 StructuredBuffer<int> in_luminance;
 
-[vk::push_constant]
-ConstantBuffer<TensorLayout> layout;
-
 float get_exposure() {
     const float KEY = 0.18;
     const int bin_count = in_luminance[1];

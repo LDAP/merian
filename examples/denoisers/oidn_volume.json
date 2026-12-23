@@ -8,7 +8,7 @@
         "add": {
             "enabled": true,
             "outputs": [
-                "out->accumulate.src"
+                "out->oidn.src"
             ],
             "properties": {
                 "number inputs": 2

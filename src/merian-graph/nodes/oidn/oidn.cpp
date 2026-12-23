@@ -72,18 +72,19 @@ Subgraph OIDN::describe_subgraph() {
 }
 
 OIDN::NodeStatusFlags OIDN::properties(Properties& config) {
+    NodeStatusFlags flags = encode->properties(config);
     int selected = static_cast<int>(quality);
     if (config.config_options("quality", selected, {"fast", "balanced"},
                               Properties::OptionsStyle::COMBO)) {
         quality = static_cast<Quality>(selected);
         set_denox_onnx();
-        return NEEDS_RECONNECT;
+        flags |= NEEDS_RECONNECT;
     }
     if (config_denox_tuning(config, tuning)) {
         denox->set_tuning(tuning);
-        return NEEDS_RECONNECT;
+        flags |= NEEDS_RECONNECT;
     }
-    return {};
+    return flags;
 }
 
 } // namespace merian

@@ -3,6 +3,9 @@
 StructuredBuffer<half> in_tensor;
 RWTexture2D<float4> out_out;
 
+[vk::push_constant]
+ConstantBuffer<TensorLayout> layout;
+
 [numthreads(workgroup_size_x, workgroup_size_y, 1)]
 [shader("compute")]
 void main(const uint2 pixel: SV_DispatchThreadID) {
